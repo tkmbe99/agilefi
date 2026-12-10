@@ -23,3 +23,5 @@ against: if the code and the spec disagree, one of them is wrong.
 
 - [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
   generated project. Replace it with your own protocol's spec.
+
+- [AgileFi Settings](agilefi_settings.md): business account policy and its lifecycle.
