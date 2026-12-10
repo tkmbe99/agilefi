@@ -25,3 +25,5 @@ against: if the code and the spec disagree, one of them is wrong.
   generated project. Replace it with your own protocol's spec.
 
 - [AgileFi Settings](agilefi_settings.md): business account policy and its lifecycle.
+
+- [AgileFi Account](agilefi_account.md): treasury state, payments and recovery.
