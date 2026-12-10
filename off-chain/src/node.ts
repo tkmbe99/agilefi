@@ -9,6 +9,8 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
+import { getKoiosApiToken } from "./koios-auth.js";
+import { KoiosProvider } from "./koios-provider.js";
 import { GiftCardContract } from "./contract.js";
 import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
@@ -32,13 +34,14 @@ const demeterUrl = (network: Network, apiKey: string) =>
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
-//     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+//   • INDEXER_URL absent + CARDANO_PROVIDER=koios → Koios.
+//   • Otherwise → Demeter (DEMETER_API_KEY).
+export type ChainProvider = BlockfrostProvider | YaciProvider | KoiosProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; url: string }
+  | { kind: "koios"; network: Network };
 
 export type GiftCardEnv = {
   network: Network;
@@ -58,6 +61,7 @@ export type EnvResult =
  * already set in `process.env`.
  *
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
+ * Connecting to Koios (no local devnet, CARDANO_PROVIDER=koios): requires MNEMONIC.
  * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
  * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
  * default preview).
@@ -74,20 +78,25 @@ export function loadEnv(
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 
   const missing: string[] = [];
-  if (!(network in NETWORK_IDS))
+  if (!Object.prototype.hasOwnProperty.call(NETWORK_IDS, network))
     missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
 
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
+  // A local devnet always wins, even when Koios is selected for public networks.
+  const selected = (process.env.CARDANO_PROVIDER ?? "demeter").trim();
+  if (!indexerUrl && !["koios", "demeter"].includes(selected))
+    missing.push("CARDANO_PROVIDER (one of koios|demeter)");
   let provider: ProviderConfig;
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
+  } else if (selected === "koios") {
+    provider = { kind: "koios", network };
   } else {
     const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
     if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
     provider = {
       kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
+      url: demeterUrl(Object.prototype.hasOwnProperty.call(NETWORK_IDS, network) ? network : "preview", apiKey),
     };
   }
 
@@ -108,6 +117,9 @@ export function loadEnv(
 
 /** Construct the chain provider described by the resolved environment. */
 export function createProvider(config: ProviderConfig): ChainProvider {
+  if (config.kind === "koios") {
+    return new KoiosProvider(config.network, getKoiosApiToken());
+  }
   if (config.kind === "yaci") {
     // Two-arg form wires up the faucet/topup admin API when available.
     return config.adminUrl
@@ -177,7 +189,7 @@ export function saveDeployment(
 }
 
 /**
- * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
+ * Wire up a provider (Yaci devnet, Koios or Demeter, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
 export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
@@ -280,7 +292,7 @@ export async function waitUntil(
 
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
- * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
+ * wallet has something to spend. No-op on public networks (use a pre-funded wallet
  * there). Requires YACI_ADMIN_URL to have been published to ../.env by the
  * devnet's `just dev`.
  *

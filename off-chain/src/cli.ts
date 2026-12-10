@@ -1,3 +1,4 @@
+import { redactKoiosError } from "./koios-auth.js";
 import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
 import {
   createGiftCardContractFromEnv,
@@ -63,7 +64,7 @@ async function printStatus(): Promise<void> {
       console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
     }
   } catch (err) {
-    console.log(err instanceof Error ? err.message : String(err));
+    console.log(redactKoiosError(err instanceof Error ? err.message : err));
   }
 }
 
@@ -244,6 +245,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(redactKoiosError(err instanceof Error ? err.message : err));
   process.exit(1);
 });

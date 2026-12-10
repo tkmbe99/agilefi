@@ -46,7 +46,7 @@ unpause: _install
 
 # Create a gift card: mint a token and lock <lovelace> at the script address.
 # Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
+# to Koios (CARDANO_PROVIDER=koios) or Demeter (DEMETER_API_KEY). Needs MNEMONIC — see
 # .env.example.
 create token lovelace: _install
     npx tsx src/cli.ts create {{token}} {{lovelace}}

@@ -23,3 +23,32 @@ off-chain/.env
 # OS
 .DS_Store
 Thumbs.db
+
+# Additional local environment files and credentials
+.env
+.env.*
+!.env.example
+# The root .env is shared configuration, tracked by cardano-init.
+# Never put API tokens, MNEMONIC or private keys in that file.
+!/.env
+secrets/
+koios.env
+*.skey
+*.key
+*.pem
+*.p12
+
+# Local runtime files
+/logs/
+/yaci-cli.history
+
+# Yaci DevKit runtime files
+/devnet/.yaci-devnet.log
+/devnet/logs/
+/devnet/yaci-cli.history
+
+# Frontend generated files
+/frontend/dist-ssr/
+/frontend/coverage/
+/frontend/*.tsbuildinfo
+/on-chain/plutus.json
