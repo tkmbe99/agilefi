@@ -10,8 +10,8 @@ import { createWalletFromEnv, loadEnv, waitForTx } from "./node.js";
 import type { SettingsInput } from "./settings.js";
 
 const usage = `Usage:
-  settings <settings.json> <finance-address> <budget-lovelace> <supplier-address> [...]
-  account <settings.json> <deployment.json> <initial-lovelace>
+  settings <settings.json> <finance-address> <budget-lovelace> <supplier-address> [...] [--dry-run]
+  account <settings.json> <deployment.json> <initial-lovelace> [--dry-run]
   verify <deployment.json>
   resume-settings <settings.json>
   resume-account <deployment.json>
@@ -48,7 +48,9 @@ function requireNew(path: string) {
 }
 
 async function main(args: string[]) {
-  const [command, path, ...values] = args;
+  const dryRun = args.at(-1) === "--dry-run";
+  const [command, path, ...values] = dryRun ? args.slice(0, -1) : args;
+  if (dryRun && command !== "settings" && command !== "account") throw new Error(usage);
   if (command === "--help" || !command) {
     console.log(usage);
     return;
@@ -80,6 +82,10 @@ async function main(args: string[]) {
     const { built, settings } = await AgileFiSettings.launch(input, {
       financeKeyHash, budgetLovelace: lovelace(budget), suppliers,
     });
+    if (dryRun) {
+      console.log("DRY RUN — built TxID " + built.txHash + ". No transaction submitted.");
+      return;
+    }
     saveAgileFiSettingsDeployment(pendingPath(path), input, settings.deployment, built.txHash);
     await requireConfirmed(built, settings.ref.address);
     await verifyCreation(input, settings.ref, built.txHash);
@@ -96,6 +102,10 @@ async function main(args: string[]) {
     const { built, account } = await AgileFiAccount.open(input, settings.deployment, {
       lovelace: lovelace(initial),
     });
+    if (dryRun) {
+      console.log("DRY RUN — built TxID " + built.txHash + ". No transaction submitted.");
+      return;
+    }
     saveAgileFiDeployment(pendingPath(destination), input, account.deployment, {
       settings: record.settings.creationTxId, account: built.txHash,
     });

@@ -95,6 +95,11 @@ just -f off-chain/Justfile test
 CARDANO_INIT_REQUIRE_DEVNET=1 just test-integration
 ```
 
+## AgileFi on Preprod
+
+The [manual Preprod test guide](off-chain/tests/preprod/README.md) describes the
+15 cases, runner options, transaction evidence, and recovery commands.
+
 ## contracts-library (beta)
 
 The gift card is gated by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): while its `pause_protocol` flag is `true`, no gift card can be redeemed. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component, launching Settings before creating any gift card:

@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Load into the current shell with: source ~/agilefi/off-chain/tools/read_datas < ~/AGIL_Datas
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    printf '%s\n' 'Usage: source ~/agilefi/off-chain/tools/read_datas < ~/AGIL_Datas' >&2
+    exit 2
+fi
+if [[ $- == *x* ]]; then
+    printf '%s\n' 'Disable shell tracing with set +x before loading the data.' >&2
+    return 2
+fi
+
+_agilefi_read_datas() {
+    local line=''
+    local -a values=()
+    local project="${AGILEFI_OFF_CHAIN_DIR:-$HOME/agilefi/off-chain}"
+
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        if [[ $line =~ ^[[:space:]]*(#|$) ]]; then
+            continue
+        fi
+        values+=("$line")
+        if (( ${#values[@]} > 4 )); then
+            break
+        fi
+    done
+    if (( ${#values[@]} != 4 )); then
+        printf '%s\n' 'Expected four values: DEV-A mnemonic, DEV-B mnemonic, DEV-C mnemonic, DEV-D address.' >&2
+        return 2
+    fi
+    local mnemonic="${values[0]}" finance_mnemonic="${values[1]}"
+    local unauthorized_mnemonic="${values[2]}" supplier="${values[3]}"
+    local addresses owner finance unauthorized
+
+    addresses=$(
+        cd "$project" || exit
+        if [[ ! -f dist/node.js ]]; then
+            printf '%s\n' 'dist/node.js is missing. Run just build in ~/agilefi.' >&2
+            exit 2
+        fi
+        MNEMONIC="$mnemonic" SUPPLIER_ADDRESS="$supplier" \
+        MNEMONIC_FINANCE="$finance_mnemonic" MNEMONIC_UNAUTHORIZED="$unauthorized_mnemonic" \
+        CARDANO_NETWORK=preprod CARDANO_PROVIDER=koios INDEXER_URL= \
+        node --input-type=module <<'JS'
+import { deserializeAddress } from "@meshsdk/core";
+import { loadEnv, createWalletFromEnv } from "./dist/node.js";
+
+const expectedOwner = "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec";
+
+function paymentAddress(value, role) {
+  try {
+    if (!value.startsWith("addr_test1")) throw new Error();
+    const paymentKey = deserializeAddress(value).pubKeyHash;
+    if (!paymentKey) throw new Error();
+    return paymentKey;
+  } catch {
+    throw new Error(`Invalid testnet payment address for ${role}.`);
+  }
+}
+
+try {
+  const result = loadEnv();
+  if (!result.ok || result.env.network !== "preprod" || result.env.provider.kind !== "koios") {
+    throw new Error("Expected Preprod via Koios.");
+  }
+  const supplier = process.env.SUPPLIER_ADDRESS;
+  const supplierKey = paymentAddress(supplier, "DEV-D");
+  async function deriveAddress(mnemonic, role) {
+    try {
+      const { wallet } = await createWalletFromEnv({ ...result.env, mnemonic });
+      return await wallet.getChangeAddress();
+    } catch {
+      throw new Error(`MeshJS could not initialize ${role}. Check the recovery phrase.`);
+    }
+  }
+
+  const owner = await deriveAddress(result.env.mnemonic, "DEV-A");
+  const finance = await deriveAddress(process.env.MNEMONIC_FINANCE.trim().split(/\s+/), "DEV-B");
+  const unauthorized = await deriveAddress(process.env.MNEMONIC_UNAUTHORIZED.trim().split(/\s+/), "DEV-C");
+  const financeKey = paymentAddress(finance, "DEV-B");
+  const unauthorizedKey = paymentAddress(unauthorized, "DEV-C");
+  if (owner !== expectedOwner) {
+    throw new Error(`The derived address does not match DEV-A: ${owner}`);
+  }
+  const ownerKey = paymentAddress(owner, "DEV-A");
+  if (new Set([ownerKey, financeKey, unauthorizedKey, supplierKey]).size !== 4) {
+    throw new Error("DEV-A, DEV-B, DEV-C and DEV-D must have distinct payment keys.");
+  }
+  console.log(owner, finance, unauthorized);
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}
+JS
+    ) || return
+    IFS=' ' read -r owner finance unauthorized <<< "$addresses"
+    if [[ -z $owner || -z $finance || -z $unauthorized ]]; then
+        printf '%s\n' 'MeshJS did not return all three signing addresses.' >&2
+        return 1
+    fi
+
+    printf 'DEV-A Owner:        %s\n' "$owner"
+    printf 'DEV-B Finance:      %s\n' "$finance"
+    printf 'DEV-C Unauthorized: %s\n' "$unauthorized"
+    printf 'DEV-D Supplier:     %s\n' "$supplier"
+
+    export MNEMONIC_OWNER="$mnemonic" MNEMONIC_FINANCE="$finance_mnemonic" MNEMONIC_UNAUTHORIZED="$unauthorized_mnemonic"
+    export MNEMONIC="$MNEMONIC_OWNER" FINANCE_ADDRESS="$finance" UNAUTHORIZED_ADDRESS="$unauthorized" SUPPLIER_ADDRESS="$supplier"
+    export CARDANO_NETWORK=preprod CARDANO_PROVIDER=koios INDEXER_URL=
+}
+
+if _agilefi_read_datas; then
+    unset -f _agilefi_read_datas
+else
+    unset -f _agilefi_read_datas
+    return 1
+fi
