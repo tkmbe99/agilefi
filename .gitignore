@@ -56,3 +56,6 @@ koios.env
 # AgileFi local runtime deployment files
 /off-chain/deployment-preprod.json
 /off-chain/settings-preprod.json
+
+# Temporary transaction dry-run records
+/agilefi-records/**/dry-runs/

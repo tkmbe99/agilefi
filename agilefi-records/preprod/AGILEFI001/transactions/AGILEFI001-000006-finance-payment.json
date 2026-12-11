@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "recordId": "AGILEFI001-000006-finance-payment",
+  "sequence": 6,
+  "instanceId": "AGILEFI001",
+  "testId": "PP-07",
+  "recordedAt": "2026-12-11T21:01:52.362Z",
+  "network": "preprod",
+  "provider": "koios",
+  "operation": "PayAsFinance",
+  "actor": {
+    "role": "Finance",
+    "wallet": "DEV-B"
+  },
+  "mode": "submit",
+  "transaction": {
+    "amountLovelace": "6000000",
+    "supplierAddress": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj",
+    "settingsNft": "8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b73657474696e6773",
+    "accountNft": "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74"
+  },
+  "status": "REJECTED",
+  "logicalOperationId": "preprod/AGILEFI001/PP-07/PayAsFinance",
+  "history": [
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:01:52.362Z"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:01:53.305Z",
+      "stage": "baseline"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:01:58.195Z",
+      "stage": "post-state"
+    },
+    {
+      "status": "REJECTED",
+      "at": "2026-12-11T21:01:58.196Z",
+      "stage": "script-evaluation",
+      "note": "The 6 tADA attempt failed spending-script evaluation. The 2 tADA control built successfully. Neither transaction was signed or submitted."
+    }
+  ],
+  "stateBefore": {
+    "settingsUtxo": {
+      "outputIndex": 0,
+      "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e"
+    },
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+    },
+    "accountBalanceLovelace": "75000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000"
+  },
+  "stateAfter": {
+    "settingsUtxo": {
+      "outputIndex": 0,
+      "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e"
+    },
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+    },
+    "accountBalanceLovelace": "75000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000"
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "recordId": "AGILEFI001-000005-finance-payment",
+  "sequence": 5,
+  "instanceId": "AGILEFI001",
+  "testId": "PP-06",
+  "recordedAt": "2026-12-11T21:01:23.446Z",
+  "network": "preprod",
+  "provider": "koios",
+  "operation": "PayAsFinance",
+  "actor": {
+    "role": "Finance",
+    "wallet": "DEV-B"
+  },
+  "mode": "submit",
+  "status": "CONFIRMED",
+  "logicalOperationId": "preprod/AGILEFI001/PP-06/PayAsFinance",
+  "history": [
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:01:23.446Z"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:01:24.402Z",
+      "stage": "state-read"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:01:28.361Z",
+      "stage": "before-submit"
+    },
+    {
+      "status": "SUBMITTED",
+      "at": "2026-12-11T21:01:28.764Z",
+      "stage": "submit"
+    },
+    {
+      "status": "CONFIRMED",
+      "at": "2026-12-11T21:01:33.153Z",
+      "stage": "verification"
+    }
+  ],
+  "transaction": {
+    "accountNft": "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74",
+    "settingsNft": "8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b73657474696e6773",
+    "supplierAddress": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj",
+    "amountLovelace": "15000000",
+    "id": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0",
+    "feeLovelace": "479461",
+    "consumedUtxos": [
+      {
+        "txHash": "e5dfca3eb3855a9f890ed5a91a41edc12ef1e955756f320c2dc25ffad47806ff",
+        "outputIndex": 0
+      },
+      {
+        "txHash": "e5dfca3eb3855a9f890ed5a91a41edc12ef1e955756f320c2dc25ffad47806ff",
+        "outputIndex": 2
+      }
+    ],
+    "referenceUtxos": [
+      {
+        "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e",
+        "outputIndex": 0
+      }
+    ],
+    "collateralUtxos": [
+      {
+        "txHash": "a16596d93219004e7ff541ab4b8be7ff7493d2087c20c072284d4e2403a68bc3",
+        "outputIndex": 0
+      }
+    ],
+    "projectedState": {
+      "outputs": [
+        {
+          "ref": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0#0",
+          "address": "addr_test1wzwe58j0dy9t6kqpwjt63x99wzm3j3gtlj9tw5al7q22twqcf98xz",
+          "value": {
+            "lovelace": "75000000",
+            "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74": "1"
+          },
+          "datumCbor": "d8799f1a017d7840ff",
+          "datumHash": null
+        },
+        {
+          "ref": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0#1",
+          "address": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj",
+          "value": {
+            "lovelace": "15000000"
+          },
+          "datumCbor": null,
+          "datumHash": null
+        },
+        {
+          "ref": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0#2",
+          "address": "addr_test1qrqceapuhht5jnr62g5cuf5vmcuh0kjgyq8p7ajtle8p4e8jcrtmg9sza96vmcz47anrnf9gq4a5twr2ml9m58hhh2mqk8xlns",
+          "value": {
+            "lovelace": "2642670512"
+          },
+          "datumCbor": null,
+          "datumHash": null
+        }
+      ],
+      "mint": {},
+      "collateralReturn": {
+        "address": "addr_test1qrqceapuhht5jnr62g5cuf5vmcuh0kjgyq8p7ajtle8p4e8jcrtmg9sza96vmcz47anrnf9gq4a5twr2ml9m58hhh2mqk8xlns",
+        "value": {
+          "lovelace": "4068881"
+        },
+        "datumCbor": null,
+        "datumHash": null
+      },
+      "valid": true,
+      "otherValueEffects": false
+    },
+    "createdUtxos": [
+      {
+        "outputIndex": 1,
+        "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+      },
+      {
+        "outputIndex": 2,
+        "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+      },
+      {
+        "outputIndex": 0,
+        "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+      }
+    ],
+    "supplierUtxo": {
+      "outputIndex": 1,
+      "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+    }
+  },
+  "stateBefore": {
+    "accountBalanceLovelace": "90000000",
+    "financeLimitLovelace": "30000000",
+    "financeSpentLovelace": "10000000",
+    "financeRemainingLovelace": "20000000",
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "e5dfca3eb3855a9f890ed5a91a41edc12ef1e955756f320c2dc25ffad47806ff"
+    }
+  },
+  "submittedAt": "2026-12-11T21:01:28.764Z",
+  "stateAfter": {
+    "accountBalanceLovelace": "75000000",
+    "financeLimitLovelace": "30000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000",
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+    }
+  },
+  "confirmedAt": "2026-12-11T21:01:33.153Z"
+}

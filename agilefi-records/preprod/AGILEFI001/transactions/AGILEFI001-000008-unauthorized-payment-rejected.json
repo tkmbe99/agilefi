@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "recordId": "AGILEFI001-000008-unauthorized-payment-rejected",
+  "sequence": 8,
+  "instanceId": "AGILEFI001",
+  "testId": "PP-09",
+  "recordedAt": "2026-12-11T21:02:46.179Z",
+  "network": "preprod",
+  "provider": "koios",
+  "operation": "PayAsFinance",
+  "actor": {
+    "role": "Unauthorized",
+    "wallet": "DEV-C"
+  },
+  "mode": "submit",
+  "status": "REJECTED",
+  "logicalOperationId": "preprod/AGILEFI001/PP-09/PayAsFinance",
+  "history": [
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:02:46.179Z"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:02:48.717Z",
+      "stage": "baseline"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:02:54.665Z",
+      "stage": "post-state"
+    },
+    {
+      "status": "REJECTED",
+      "at": "2026-12-11T21:02:54.666Z",
+      "stage": "script-evaluation",
+      "note": "The positive control built successfully. The test action failed spending-script evaluation. No transaction was signed or submitted."
+    }
+  ],
+  "transaction": {
+    "accountNft": "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74",
+    "settingsNft": "8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b73657474696e6773",
+    "amountLovelace": "2000000",
+    "actorAddress": "addr_test1qqsrjp5tff8enwfjmsr49ltt8jkzvj3f5lrs0uhpymte4pkn48frrlaxxxhaq45ru5qajadyzu0e6crvw560qz0sju6s5g38a0",
+    "supplierAddress": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj"
+  },
+  "stateBefore": {
+    "settingsUtxo": {
+      "outputIndex": 0,
+      "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e"
+    },
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55"
+    },
+    "settingsReserveLovelace": "5000000",
+    "currentPolicy": "d8799fd8799f581cc18cf43cbdd7494c7a52298e268cde3977da48200e1f764bfe4e1ae4ff9fd8799fd8799f581c478c4195c3a96d5bfb4f3f03745c94b9580df8bc1e59c0b463fd9e29ffd8799fd8799fd8799f581c7c758e658e96183dfd74ff6bc9b0c6978b90248424e6dfc0b7711debffffffffff1a01c9c380ff",
+    "pendingPolicy": null,
+    "applyAfter": null,
+    "accountBalanceLovelace": "25000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000",
+    "accountFunds": {
+      "lovelace": "25000000",
+      "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74": "1"
+    }
+  },
+  "stateAfter": {
+    "settingsUtxo": {
+      "outputIndex": 0,
+      "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e"
+    },
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55"
+    },
+    "settingsReserveLovelace": "5000000",
+    "currentPolicy": "d8799fd8799f581cc18cf43cbdd7494c7a52298e268cde3977da48200e1f764bfe4e1ae4ff9fd8799fd8799f581c478c4195c3a96d5bfb4f3f03745c94b9580df8bc1e59c0b463fd9e29ffd8799fd8799fd8799f581c7c758e658e96183dfd74ff6bc9b0c6978b90248424e6dfc0b7711debffffffffff1a01c9c380ff",
+    "pendingPolicy": null,
+    "applyAfter": null,
+    "accountBalanceLovelace": "25000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000"
+  }
+}

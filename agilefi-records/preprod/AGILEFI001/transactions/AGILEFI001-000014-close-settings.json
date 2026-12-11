@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "recordId": "AGILEFI001-000014-close-settings",
+  "sequence": 14,
+  "instanceId": "AGILEFI001",
+  "testId": "PP-14",
+  "recordedAt": "2026-12-11T21:07:41.377Z",
+  "network": "preprod",
+  "provider": "koios",
+  "operation": "SettingsClose",
+  "actor": {
+    "role": "Owner",
+    "wallet": "DEV-A"
+  },
+  "mode": "submit",
+  "status": "CONFIRMED",
+  "logicalOperationId": "preprod/AGILEFI001/PP-14/SettingsClose",
+  "history": [
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:07:41.377Z"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:07:42.310Z",
+      "stage": "baseline"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:07:44.322Z",
+      "stage": "before-submit"
+    },
+    {
+      "status": "SUBMITTED",
+      "at": "2026-12-11T21:07:44.922Z",
+      "stage": "submit"
+    },
+    {
+      "status": "CONFIRMED",
+      "at": "2026-12-11T21:08:24.396Z",
+      "stage": "verification"
+    }
+  ],
+  "transaction": {
+    "accountNft": "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74",
+    "settingsNft": "8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b73657474696e6773",
+    "actorAddress": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+    "id": "b5d1ac0449ab730cbb20ec70b9a13f1610fbd37cf6c0a8ec84248c5aa31e564e",
+    "feeLovelace": "344496",
+    "consumedUtxos": [
+      {
+        "txHash": "e5ad8692efbae48995b022a562958f9c9f94fdb6dffc5744fff0db189d8166b4",
+        "outputIndex": 0
+      }
+    ],
+    "referenceUtxos": [],
+    "collateralUtxos": [
+      {
+        "txHash": "ee981fa8674aa6049547effe14745a26cde4b8fd1b91ad3d9558316cd5c3e10f",
+        "outputIndex": 0
+      }
+    ],
+    "projectedState": {
+      "outputs": [
+        {
+          "ref": "b5d1ac0449ab730cbb20ec70b9a13f1610fbd37cf6c0a8ec84248c5aa31e564e#0",
+          "address": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+          "value": {
+            "lovelace": "4655504"
+          },
+          "datumCbor": null,
+          "datumHash": null
+        }
+      ],
+      "mint": {
+        "8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b73657474696e6773": "-1"
+      },
+      "collateralReturn": {
+        "address": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+        "value": {
+          "lovelace": "4138760"
+        },
+        "datumCbor": null,
+        "datumHash": null
+      },
+      "valid": true,
+      "otherValueEffects": false
+    },
+    "createdUtxos": [
+      {
+        "outputIndex": 0,
+        "txHash": "b5d1ac0449ab730cbb20ec70b9a13f1610fbd37cf6c0a8ec84248c5aa31e564e"
+      }
+    ]
+  },
+  "stateBefore": {
+    "settingsUtxo": {
+      "outputIndex": 0,
+      "txHash": "e5ad8692efbae48995b022a562958f9c9f94fdb6dffc5744fff0db189d8166b4"
+    },
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "d437322457f44a4f31a8c0c8ae82b4a75bbefa1d69c2d02f6610330f70930ffa"
+    },
+    "settingsReserveLovelace": "5000000",
+    "currentPolicy": "d8799fd87a809fd8799fd8799f581c478c4195c3a96d5bfb4f3f03745c94b9580df8bc1e59c0b463fd9e29ffd8799fd8799fd8799f581c7c758e658e96183dfd74ff6bc9b0c6978b90248424e6dfc0b7711debffffffffff1a01c9c380ff",
+    "pendingPolicy": null,
+    "applyAfter": null,
+    "accountBalanceLovelace": "45000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000",
+    "accountFunds": {
+      "lovelace": "45000000",
+      "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74": "1"
+    }
+  },
+  "submittedAt": "2026-12-11T21:07:44.922Z",
+  "stateAfter": {
+    "settingsUtxo": null,
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "d437322457f44a4f31a8c0c8ae82b4a75bbefa1d69c2d02f6610330f70930ffa"
+    },
+    "settingsReserveLovelace": null,
+    "currentPolicy": null,
+    "pendingPolicy": null,
+    "applyAfter": null,
+    "accountBalanceLovelace": "45000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000"
+  },
+  "confirmedAt": "2026-12-11T21:08:24.396Z"
+}

@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "recordId": "AGILEFI001-000007-owner-payment",
+  "sequence": 7,
+  "instanceId": "AGILEFI001",
+  "testId": "PP-08",
+  "recordedAt": "2026-12-11T21:02:08.674Z",
+  "network": "preprod",
+  "provider": "koios",
+  "operation": "PayAsOwner",
+  "actor": {
+    "role": "Owner",
+    "wallet": "DEV-A"
+  },
+  "mode": "submit",
+  "status": "CONFIRMED",
+  "logicalOperationId": "preprod/AGILEFI001/PP-08/PayAsOwner",
+  "history": [
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:02:08.674Z"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:02:10.145Z",
+      "stage": "baseline"
+    },
+    {
+      "status": "PENDING",
+      "at": "2026-12-11T21:02:13.219Z",
+      "stage": "before-submit"
+    },
+    {
+      "status": "SUBMITTED",
+      "at": "2026-12-11T21:02:13.813Z",
+      "stage": "submit"
+    },
+    {
+      "status": "CONFIRMED",
+      "at": "2026-12-11T21:02:30.176Z",
+      "stage": "verification"
+    }
+  ],
+  "transaction": {
+    "accountNft": "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74",
+    "settingsNft": "8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b73657474696e6773",
+    "amountLovelace": "50000000",
+    "actorAddress": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+    "supplierAddress": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj",
+    "id": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55",
+    "feeLovelace": "478331",
+    "consumedUtxos": [
+      {
+        "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0",
+        "outputIndex": 0
+      },
+      {
+        "txHash": "cdd846b307e68ff2af8a3086f46817de1c1a7397d071b5c67079201535ed1715",
+        "outputIndex": 1
+      }
+    ],
+    "referenceUtxos": [
+      {
+        "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e",
+        "outputIndex": 0
+      }
+    ],
+    "collateralUtxos": [
+      {
+        "txHash": "ee981fa8674aa6049547effe14745a26cde4b8fd1b91ad3d9558316cd5c3e10f",
+        "outputIndex": 0
+      }
+    ],
+    "projectedState": {
+      "outputs": [
+        {
+          "ref": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55#0",
+          "address": "addr_test1wzwe58j0dy9t6kqpwjt63x99wzm3j3gtlj9tw5al7q22twqcf98xz",
+          "value": {
+            "lovelace": "25000000",
+            "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74": "1"
+          },
+          "datumCbor": "d8799f1a017d7840ff",
+          "datumHash": null
+        },
+        {
+          "ref": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55#1",
+          "address": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj",
+          "value": {
+            "lovelace": "50000000"
+          },
+          "datumCbor": null,
+          "datumHash": null
+        },
+        {
+          "ref": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55#2",
+          "address": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+          "value": {
+            "lovelace": "3108828738"
+          },
+          "datumCbor": null,
+          "datumHash": null
+        }
+      ],
+      "mint": {},
+      "collateralReturn": {
+        "address": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+        "value": {
+          "lovelace": "3938007"
+        },
+        "datumCbor": null,
+        "datumHash": null
+      },
+      "valid": true,
+      "otherValueEffects": false
+    },
+    "createdUtxos": [
+      {
+        "outputIndex": 2,
+        "txHash": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55"
+      },
+      {
+        "outputIndex": 1,
+        "txHash": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55"
+      },
+      {
+        "outputIndex": 0,
+        "txHash": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55"
+      }
+    ]
+  },
+  "stateBefore": {
+    "settingsUtxo": {
+      "outputIndex": 0,
+      "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e"
+    },
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "13b193422fa3f9d2d7bc3dff56a9038d88f000228f021da178cb08b7306434b0"
+    },
+    "settingsReserveLovelace": "5000000",
+    "currentPolicy": "d8799fd8799f581cc18cf43cbdd7494c7a52298e268cde3977da48200e1f764bfe4e1ae4ff9fd8799fd8799f581c478c4195c3a96d5bfb4f3f03745c94b9580df8bc1e59c0b463fd9e29ffd8799fd8799fd8799f581c7c758e658e96183dfd74ff6bc9b0c6978b90248424e6dfc0b7711debffffffffff1a01c9c380ff",
+    "pendingPolicy": null,
+    "applyAfter": null,
+    "accountBalanceLovelace": "75000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000",
+    "accountFunds": {
+      "lovelace": "75000000",
+      "9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74": "1"
+    }
+  },
+  "submittedAt": "2026-12-11T21:02:13.813Z",
+  "stateAfter": {
+    "settingsUtxo": {
+      "outputIndex": 0,
+      "txHash": "c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e"
+    },
+    "accountUtxo": {
+      "outputIndex": 0,
+      "txHash": "809973d3b7d61209b055a703a0bcbdad3c6283404dc537ec5d2e42dbacb1ea55"
+    },
+    "settingsReserveLovelace": "5000000",
+    "currentPolicy": "d8799fd8799f581cc18cf43cbdd7494c7a52298e268cde3977da48200e1f764bfe4e1ae4ff9fd8799fd8799f581c478c4195c3a96d5bfb4f3f03745c94b9580df8bc1e59c0b463fd9e29ffd8799fd8799fd8799f581c7c758e658e96183dfd74ff6bc9b0c6978b90248424e6dfc0b7711debffffffffff1a01c9c380ff",
+    "pendingPolicy": null,
+    "applyAfter": null,
+    "accountBalanceLovelace": "25000000",
+    "financeSpentLovelace": "25000000",
+    "financeRemainingLovelace": "5000000"
+  },
+  "confirmedAt": "2026-12-11T21:02:30.176Z"
+}
