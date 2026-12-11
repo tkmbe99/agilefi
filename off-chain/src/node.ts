@@ -309,3 +309,5 @@ export async function topupOnDevnet(
   }
   return false;
 }
+
+export { loadAgileFiDeployment, saveAgileFiDeployment } from "./agilefi-deployment.js";

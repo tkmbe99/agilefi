@@ -591,3 +591,238 @@ test rejects_close_without_full_recovery() {
   }
   !check_spend(20_000_000, CloseAccount { recovery_ix: 0 }, tx)
 }
+
+test finance_payment_requires_finance_signature() {
+  !finance_payment(0, payment_tx(0, 20_000_000, test_owner))
+}
+
+test finance_cannot_pay_as_owner() {
+  !check_spend(
+    0,
+    PayAsOwner { account_ix: 0, supplier_ix: 1 },
+    payment_tx(0, 0, test_finance),
+  )
+}
+
+test finance_payment_cannot_understate_spend() {
+  !finance_payment(5_000_000, payment_tx(5_000_000, 24_999_999, test_finance))
+}
+
+fn deposit_tx(out: Output) -> Transaction {
+  Transaction {
+    ..payment_tx(20_000_000, 20_000_000, test_owner),
+    outputs: [out],
+  }
+}
+
+test deposit_cannot_reduce_lovelace() {
+  !check_spend(
+    20_000_000,
+    Deposit { account_ix: 0 },
+    deposit_tx(account_output(99_999_999, 20_000_000)),
+  )
+}
+
+test deposit_cannot_remove_native_assets() {
+  let out = account_output(110_000_000, 20_000_000)
+  !check_spend(
+    20_000_000,
+    Deposit { account_ix: 0 },
+    deposit_tx(
+      Output { ..out, value: assets.add(out.value, test_native, "asset", -1) },
+    ),
+  )
+}
+
+test deposit_cannot_reset_spend() {
+  !check_spend(
+    20_000_000,
+    Deposit { account_ix: 0 },
+    deposit_tx(account_output(110_000_000, 0)),
+  )
+}
+
+test rejects_settings_nft_at_wrong_address() fail {
+  let settings = settings_input(Some(test_finance), 40_000_000)
+  let wrong = Input {
+    ..settings,
+    output: Output {
+      ..settings.output,
+      address: address.from_verification_key(test_owner),
+    },
+  }
+  finance_payment(
+    0,
+    Transaction {
+      ..payment_tx(0, 20_000_000, test_finance),
+      reference_inputs: [wrong],
+    },
+  )
+}
+
+test rejects_malformed_settings_policy() fail {
+  let settings = settings_input(Some(test_finance), 40_000_000)
+  let wrong = Input {
+    ..settings,
+    output: Output {
+      ..settings.output,
+      datum: InlineDatum(
+        SettingsDatum { current: 0, next: None, next_apply: None },
+      ),
+    },
+  }
+  finance_payment(
+    0,
+    Transaction {
+      ..payment_tx(0, 20_000_000, test_finance),
+      reference_inputs: [wrong],
+    },
+  )
+}
+
+test continuation_requires_account_nft() fail {
+  let out = account_output(110_000_000, 20_000_000)
+  check_spend(
+    20_000_000,
+    Deposit { account_ix: 0 },
+    deposit_tx(
+      Output {
+        ..out,
+        value: assets.add(out.value, test_account, account_token, -1),
+      },
+    ),
+  )
+}
+
+test continuation_requires_account_address() fail {
+  let out = account_output(110_000_000, 20_000_000)
+  check_spend(
+    20_000_000,
+    Deposit { account_ix: 0 },
+    deposit_tx(Output { ..out, address: address.from_script(test_native) }),
+  )
+}
+
+test rejects_duplicate_continuation() fail {
+  let out = account_output(110_000_000, 20_000_000)
+  let duplicate = key_output(test_owner, assets.from_lovelace(3_000_000))
+  check_spend(
+    20_000_000,
+    Deposit { account_ix: 0 },
+    Transaction {
+      ..deposit_tx(out),
+      outputs: [out, Output { ..duplicate, address: out.address }],
+    },
+  )
+}
+
+test close_requires_recovery_address() {
+  let tx = close_tx()
+  expect [out] = tx.outputs
+  !check_spend(
+    20_000_000,
+    CloseAccount { recovery_ix: 0 },
+    Transaction {
+      ..tx,
+      outputs: [
+        Output { ..out, address: address.from_verification_key(test_finance) },
+      ],
+    },
+  )
+}
+
+test close_requires_nft_burn() {
+  !check_spend(
+    20_000_000,
+    CloseAccount { recovery_ix: 0 },
+    Transaction { ..close_tx(), mint: placeholder.mint },
+  )
+}
+
+test close_cannot_recover_less_ada_even_with_all_native_assets() {
+  let tx = close_tx()
+  expect [out] = tx.outputs
+  !check_spend(
+    20_000_000,
+    CloseAccount { recovery_ix: 0 },
+    Transaction {
+      ..tx,
+      outputs: [
+        Output {
+          ..out,
+          value: assets.difference(out.value, assets.from_lovelace(2_000_001)),
+        },
+      ],
+    },
+  )
+}
+
+test rejects_supplier_with_same_payment_key_but_different_stake_key() {
+  let tx = payment_tx(0, 20_000_000, test_finance)
+  let supplier = key_output(test_supplier, assets.from_lovelace(20_000_000))
+  let different_address = address.with_delegation_key(
+    supplier.address,
+    test_finance,
+  )
+  !finance_payment(
+    0,
+    Transaction {
+      ..tx,
+      outputs: [
+        account_output(80_000_000, 20_000_000),
+        Output { ..supplier, address: different_address },
+      ],
+    },
+  )
+}
+
+test two_distinct_accounts_cannot_use_the_same_payment() fail {
+  let first = account_input(0)
+  let second = Input {
+    output_reference: ref(3),
+    output: Output {
+      ..first.output,
+      address: address.from_script(test_native),
+      value: assets.add(
+        assets.add(first.output.value, test_account, account_token, -1),
+        test_native,
+        account_token,
+        1,
+      ),
+    },
+  }
+  finance_payment(
+    0,
+    Transaction {
+      ..payment_tx(0, 20_000_000, test_finance),
+      inputs: [first, second],
+    },
+  )
+}
+
+test lower_budget_still_counts_historical_spend() {
+  !finance_payment(
+    30_000_000,
+    Transaction {
+      ..payment_tx(30_000_000, 50_000_000, test_finance),
+      reference_inputs: [settings_input(Some(test_finance), 45_000_000)],
+    },
+  )
+}
+
+test replacement_finance_key_inherits_historical_spend() {
+  let tx = Transaction {
+    ..payment_tx(20_000_000, 40_000_000, test_owner),
+    reference_inputs: [settings_input(Some(test_owner), 40_000_000)],
+  }
+  finance_payment(20_000_000, tx) && !finance_payment(
+    20_000_000,
+    Transaction {
+      ..tx,
+      outputs: [
+        account_output(80_000_000, 20_000_000),
+        key_output(test_supplier, assets.from_lovelace(20_000_000)),
+      ],
+    },
+  )
+}

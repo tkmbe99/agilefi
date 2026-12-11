@@ -211,18 +211,29 @@ export class AgileFiSettings {
     return { utxo, datum: decodeSettings(utxo.output.plutusData!) };
   }
 
-  async propose(policy: AgileFiPolicy, ttlMs = PROPOSE_TTL_MS) {
+  async propose(policy: AgileFiPolicy, ttlMs = PROPOSE_TTL_MS, topUp = 0n) {
+    if (topUp < 0n) throw new Error("Settings top-up cannot be negative");
     if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0) throw new Error("Invalid proposal TTL");
     const { utxo, datum } = await this.fetch();
     const timing = {
       validFrom: await chainTime(this.input.provider), ttlMs,
       applyDelay: this.deployment.applyDelayMs,
     };
-    const built = await this.builder.build(proposeParts({
+    const parts = proposeParts({
       ...timing, script: this.script, settingsUtxo: utxo, datum,
       newValue: encodeAgileFiPolicy(policy),
       proposeAuth: { kind: "key", hash: this.deployment.ownerKeyHash },
-    }), { payer: this.input.wallet });
+    }).map((part) => {
+      if (topUp === 0n || !part || !("kind" in part) || part.kind !== "output" || part.label !== "settings") {
+        return part;
+      }
+      const { amount } = part.output;
+      return {
+        ...part,
+        output: { ...part.output, amount: { ...amount, coin: String(BigInt(amount.coin ?? 0) + topUp) } },
+      };
+    });
+    const built = await this.builder.build(parts, { payer: this.input.wallet });
     return { built, applyAfter: proposalTiming(timing).nextApply };
   }
 
@@ -264,12 +275,16 @@ export class AgileFiAccount {
 
   static async open(input: SettingsInput, settings: AgileFiSettingsDeployment, funds: Funds) {
     requireFunds(funds);
+    const recoveryAddress = await input.wallet.getChangeAddress();
+    const ownerKeyHash = keyHash(recoveryAddress);
+    if (ownerKeyHash !== settings.ownerKeyHash.toLowerCase()) {
+      throw new Error("Account Owner must match the Settings Owner");
+    }
     const builder = new TxBuilder(input);
     const seed = await seedFor(builder, input);
-    const recoveryAddress = await input.wallet.getChangeAddress();
     const account = new AgileFiAccount(input, {
       seed: { txHash: seed.txHash, outputIndex: seed.outputIndex },
-      ownerKeyHash: keyHash(recoveryAddress), recoveryAddress, settings,
+      ownerKeyHash, recoveryAddress, settings,
     });
     const { utxo } = await account.settings.fetch();
     const built = await builder.build([

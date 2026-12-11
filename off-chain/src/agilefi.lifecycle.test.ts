@@ -1,16 +1,18 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { config as loadDotenv } from "dotenv";
 import {
   CachedFetcher, DEFAULT_PROTOCOL_PARAMETERS, DEFAULT_V1_COST_MODEL_LIST, DEFAULT_V2_COST_MODEL_LIST,
-  DEFAULT_V3_COST_MODEL_LIST, deserializeAddress, MeshWallet, mint, output,
-  resolveNativeScriptHash, stringToHex, toMeshUtxo, TxBuilder, YaciProvider,
+  DEFAULT_V3_COST_MODEL_LIST, deserializeAddress, getOutputMinLovelace, MeshWallet, mint, output,
+  resolveNativeScriptHash, serializeNativeScript, stringToHex, toMeshUtxo, TxBuilder, YaciProvider,
   type BuiltTx, type NetworkInput, type UTxO,
 } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import { AgileFiAccount, AgileFiSettings } from "./agilefi.js";
 import { bundledBlueprint, type GiftCardProvider } from "./contract.js";
-import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
+import { loadAgileFiDeployment, resolveNetwork, saveAgileFiDeployment, waitForTx, waitUntil } from "./node.js";
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -50,12 +52,31 @@ async function runLifecycle({ provider, network, owner, finance, supplier, commi
     financeKeyHash: deserializeAddress(finance.address).pubKeyHash,
   };
 
-  const launched = await AgileFiSettings.launch(ownerInput, policy);
+  const launched = await AgileFiSettings.launch(ownerInput, policy, 0, 2_000_000n);
   await commit(launched.built);
-  const settings = launched.settings;
-  const opened = await AgileFiAccount.open(ownerInput, settings.deployment, { lovelace: 100_000_000n });
+  await expect(AgileFiAccount.open(financeInput, launched.settings.deployment, {
+    lovelace: 100_000_000n,
+  })).rejects.toThrow("Account Owner must match the Settings Owner");
+  const opened = await AgileFiAccount.open(ownerInput, launched.settings.deployment, { lovelace: 100_000_000n });
   await commit(opened.built);
-  const account = opened.account;
+  const directory = mkdtempSync(join(tmpdir(), "agilefi-deployment-"));
+  const { settings, account } = (() => {
+    const path = join(directory, "deployment.json");
+    try {
+      saveAgileFiDeployment(path, ownerInput, opened.account.deployment, {
+        settings: launched.built.txHash, account: opened.built.txHash,
+      });
+      const restored = loadAgileFiDeployment(path, ownerInput);
+      expect(restored.settings.ref).toEqual(launched.settings.ref);
+      expect(restored.account.ref).toEqual(opened.account.ref);
+      const wrongNetwork = network === "preprod" ? "preview" : "preprod";
+      expect(() => loadAgileFiDeployment(path, { ...ownerInput, network: wrongNetwork }))
+        .toThrow("AgileFi deployment belongs to a different network");
+      return restored;
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
+  })();
   const financeAccount = new AgileFiAccount(financeInput, account.deployment);
 
   const tokenName = stringToHex("agilefi-devnet-test");
@@ -77,12 +98,35 @@ async function runLifecycle({ provider, network, owner, finance, supplier, commi
   await commit(await account.pay("owner", supplier.address, 25_000_000n));
   expect((await account.fetch()).financeSpent).toBe(10_000_000n);
 
-  const proposal = await settings.propose({ ...policy, financeKeyHash: null }, 30_000);
+  const balance = await account.fetch();
+  const minimum = getOutputMinLovelace({
+    address: account.ref.address,
+    amount: balance.utxo.output.amount.map((asset) =>
+      asset.unit === "lovelace" ? { ...asset, quantity: "1" } : asset,
+    ),
+    datum: { type: "Inline", data: { type: "CBOR", content: balance.utxo.output.plutusData! } },
+  }, (await provider.fetchProtocolParameters(Number.NaN)).coinsPerUtxoSize);
+  const boundary = await account.pay("owner", supplier.address, balance.funds.lovelace - minimum);
+  expect(boundary.outputs.find((out) => out.label === "account")?.value.lovelace).toBe(minimum);
+  await expect(account.pay("owner", supplier.address, balance.funds.lovelace - minimum + 1n))
+    .rejects.toThrow(/less than .* needs/);
+
+  const expanded = {
+    ...policy, financeKeyHash: null,
+    suppliers: [supplier.address, owner.address, ...Array.from({ length: 10 }, (_, index) =>
+      serializeNativeScript({ type: "sig", keyHash: (index + 1).toString(16).padStart(56, "0") }).address,
+    )],
+  };
+  await expect(settings.propose(expanded, 30_000)).rejects.toThrow(/less than .* needs/);
+  const proposal = await settings.propose(expanded, 30_000, 3_000_000n);
+  expect(proposal.built.outputs.find((out) => out.label === "settings")?.value.lovelace).toBe(5_000_000n);
   await commit(proposal.built);
   await commit(await financeAccount.pay("finance", supplier.address, 10_000_000n));
   expect((await account.fetch()).financeSpent).toBe(20_000_000n);
   await advance(proposal.applyAfter);
   await commit(await settings.apply());
+  expect((await account.fetch()).financeSpent).toBe(20_000_000n);
+  await expect(account.pay("owner", owner.address, 2_000_000n)).rejects.toThrow();
   await expect(financeAccount.pay("finance", supplier.address, 2_000_000n)).rejects.toThrow();
 
   await commit(await settings.close());

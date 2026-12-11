@@ -284,3 +284,20 @@ test finance_cannot_close_settings() {
     tx,
   )
 }
+
+test finance_cannot_propose_revocation() {
+  let tx = Transaction {
+    ..spend_tx(active(), proposed(apply_time)),
+    validity_range: interval.before(proposal_time),
+    extra_signatories: [finance],
+  }
+  !agilefi_settings.spend(
+    seed,
+    owner,
+    delay,
+    Some(active()),
+    Propose { out_ix: 0 },
+    settings_ref,
+    tx,
+  )
+}

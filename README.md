@@ -65,6 +65,25 @@ bindings. Build the on-chain component first to bundle the AgileFi scripts.
   each instance's `deployment` object to re-derive its address and NFT.
   The Owner's change address is fixed as the recovery address at account opening.
 
+Deposits require the Owner's signature. The MeshJS opening builder requires
+the Account Owner to match the Settings Owner. The Account validator binds
+the Settings asset and authenticates its reference input with its own policy
+reader. The equality between the Owners is an off-chain rule. The Settings
+validator uses the Contracts Library mint and spend handlers, and its
+transactions reuse the Contracts Library MeshJS helpers.
+
+The Node entry point exports `saveAgileFiDeployment(path, input, deployment, ids)`
+and `loadAgileFiDeployment(path, input)`. Pass the confirmed creation
+transaction IDs as `ids.settings` and `ids.account`. The file contains public
+parameters, the network, script identities and transaction IDs. On load,
+supply the intended network, provider and wallet again. The loader verifies
+the network and re-derives both script identities before returning the instances.
+
+The default Settings apply delay is zero milliseconds. A pending proposal
+leaves the current policy in effect until Apply is confirmed. For a larger
+proposal datum, `settings.propose(policy, ttlMs, topUp)` accepts extra lovelace
+from the payer to satisfy min-ADA.
+
 The off-chain test suite builds and evaluates the full AgileFi lifecycle with
 Mesh's local Plutus evaluator. With `INDEXER_URL` and `YACI_ADMIN_URL` from the
 devnet, the same lifecycle also runs with signed submissions to Yaci, including
