@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { AgileFiAccount, AgileFiSettings } from "./agilefi.js";
 import { bundledBlueprint, type GiftCardProvider } from "./contract.js";
 import { loadAgileFiDeployment, resolveNetwork, saveAgileFiDeployment, waitForTx, waitUntil } from "./node.js";
+import { loadAgileFiSettingsDeployment, saveAgileFiSettingsDeployment } from "./agilefi-deployment.js";
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -54,6 +55,17 @@ async function runLifecycle({ provider, network, owner, finance, supplier, commi
 
   const launched = await AgileFiSettings.launch(ownerInput, policy, 0, 2_000_000n);
   await commit(launched.built);
+  const settingsDirectory = mkdtempSync(join(tmpdir(), "agilefi-settings-"));
+  try {
+    const path = join(settingsDirectory, "settings.json");
+    saveAgileFiSettingsDeployment(path, ownerInput, launched.settings.deployment, launched.built.txHash);
+    const restored = loadAgileFiSettingsDeployment(path, ownerInput);
+    expect(restored.settings.ref).toEqual(launched.settings.ref);
+    expect(restored.record.settings.creationTxId).toBe(launched.built.txHash);
+    expect((await restored.settings.fetch()).utxo.input.txHash).toBe(launched.built.txHash);
+  } finally {
+    rmSync(settingsDirectory, { recursive: true });
+  }
   await expect(AgileFiAccount.open(financeInput, launched.settings.deployment, {
     lovelace: 100_000_000n,
   })).rejects.toThrow("Account Owner must match the Settings Owner");

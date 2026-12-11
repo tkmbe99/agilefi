@@ -97,3 +97,43 @@ export function loadAgileFiDeployment(path: string, input: SettingsInput) {
   }
   return restored;
 }
+
+function settingsRecord(input: SettingsInput, deployment: AgileFiSettingsDeployment, id: string) {
+  if (!Number.isSafeInteger(deployment.applyDelayMs) || deployment.applyDelayMs < 0) {
+    throw new Error("Invalid Settings apply delay");
+  }
+  const params = {
+    seed: seedRecord(deployment.seed),
+    ownerKeyHash: keyHash(deployment.ownerKeyHash),
+    applyDelayMs: deployment.applyDelayMs,
+  };
+  const settings = new AgileFiSettings(input, params);
+  return {
+    settings,
+    record: {
+      version: 1,
+      network: networkRecord(input.network),
+      settings: { params, ...settings.ref, creationTxId: txHash(id) },
+    },
+  };
+}
+
+/** Save a Settings deployment independently of Account. */
+export function saveAgileFiSettingsDeployment(
+  path: string, input: SettingsInput, deployment: AgileFiSettingsDeployment, id: string,
+) {
+  const { record } = settingsRecord(input, deployment, id);
+  writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+}
+
+export function loadAgileFiSettingsDeployment(path: string, input: SettingsInput) {
+  const saved = JSON.parse(readFileSync(path, "utf8")) as ReturnType<typeof settingsRecord>["record"];
+  if (saved?.version !== 1 || !isDeepStrictEqual(networkRecord(input.network), saved.network)) {
+    throw new Error("Settings record version or network does not match");
+  }
+  const restored = settingsRecord(input, saved.settings.params, saved.settings.creationTxId);
+  if (!isDeepStrictEqual(saved, restored.record)) {
+    throw new Error("Settings deployment does not match its derived script reference");
+  }
+  return restored;
+}
