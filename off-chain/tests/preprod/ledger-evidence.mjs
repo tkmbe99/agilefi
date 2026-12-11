@@ -35,7 +35,7 @@ export function builtEvidence(built, id = built.txHash) {
   };
   return { id, feeLovelace: tx.fee, consumedUtxos: tx.inputs.map(toRef),
     referenceUtxos: tx.referenceInputs.map(toRef), collateralUtxos: tx.collateralInputs.map(toRef),
-    projectedState: { outputs: tx.outputs, mint: tx.mint, collateralReturn: tx.collateralReturn } };
+    projectedState: { outputs: tx.outputs, mint: tx.mint, collateralReturn: tx.collateralReturn, valid: tx.valid, otherValueEffects: tx.otherValueEffects } };
 }
 
 async function transactionCbor(id, block) {
@@ -56,7 +56,7 @@ async function transactionCbor(id, block) {
   if (row?.tx_hash !== id || row.block_hash !== block || !/^(?:[0-9a-f]{2})+$/i.test(row.cbor ?? "")) {
     throw new Error("Missing or inconsistent indexed transaction CBOR");
   }
-  return { cbor: row.cbor, blockTime: row.block_time ?? null };
+  return { cbor: row.cbor, blockTime: row.tx_timestamp ?? row.block_time ?? null };
 }
 
 export async function confirmedTransaction(provider, id, lookup = transactionCbor) {

@@ -3,7 +3,7 @@ import { deserializeAddress } from "@meshsdk/core";
 import { encodeAgileFiPolicy } from "../../dist/agilefi.js";
 import { writeRunMetadata } from "./run-metadata.mjs";
 import { confirmedTransaction } from "./ledger-evidence.mjs";
-import { effectiveExpected, reconcile } from "./reconciliation.mjs";
+import { effectiveExpected, reconcile, reconcileProjection, verifyRevocationStage } from "./reconciliation.mjs";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -14,7 +14,7 @@ import {
 import { loadAgileFiSettingsDeployment } from "../../dist/agilefi-deployment.js";
 import { filesIn, finishEvidence, hash, json, openEvidenceDirectory } from "./evidence-files.mjs";
 import { caseFiles, checkEvidencePath, copyRecords, evidenceRedactor, inventory, operationalFiles } from "./evidence-records.mjs";
-import { deploymentPath, instanceId, invocationDirectory, network, offChain, settingsPath } from "./paths.mjs";
+import { deploymentPath, findResults, instanceId, invocationDirectory, network, offChain, settingsPath } from "./paths.mjs";
 
 const execute = promisify(execFile);
 const expectedResults = JSON.parse(readFileSync(new URL("./expected-results.json", import.meta.url), "utf8"));
@@ -47,7 +47,21 @@ export async function intermediateEvidence(label) {
   if (!active) return;
   if (!/^[a-z]+(?:-[a-z]+)*$/.test(label)) throw new Error("Invalid intermediate evidence label");
   if (active.interrupted) throw new Error("Execution interrupted before next operation");
-  await capture(active, join("intermediate", label), "intermediate");
+  const intermediate = await capture(active, join("intermediate", label), "intermediate");
+  active.intermediate = intermediate;
+  if (active.testId === "PP-12" && active.before.state.settings?.datum.next == null) {
+    const record = findResults("PP-12", "CONFIRMED", "SettingsPropose")[0];
+    const config = loadChainEnv();
+    if (!record || !config.ok) throw new Error("Missing PP-12 proposal confirmation");
+    const tx = await confirmedTransaction(createProvider(config.env.provider), record.transaction.id);
+    active.proposalConfirmation = tx;
+    const expected = effectiveExpected(expectedResults["PP-12"], "PP-12", ["propose", "--submit"]);
+    const checks = [...verifyRevocationStage("propose", active.before, intermediate),
+      ...reconcile(expected, active.before, intermediate, [tx]).map((c) => ({ ...c, name: "propose." + c.name }))];
+    active.checks.push(...checks);
+    json(join(active.dir, "intermediate", label, "verification.json"), checks);
+    if (checks.some(({ pass }) => !pass)) throw new Error("PP-12 proposal verification failed; Apply blocked");
+  }
   if (active.interrupted) throw new Error("Execution interrupted before next operation");
 }
 
@@ -194,7 +208,7 @@ async function captureBlockchain(context, records) {
   const confirmations = [];
   for (const [id, operationRecord] of targets) {
     try {
-      const transaction = await confirmedTransaction(provider, id);
+      const transaction = context.proposalConfirmation?.id === id ? context.proposalConfirmation : await confirmedTransaction(provider, id);
       json(join(context.dir, "blockchain", id + ".json"), { ...transaction, operationRecord });
       confirmations.push(transaction);
     } catch {
@@ -235,7 +249,10 @@ function checkExpected(context, expected, records, after, before, confirmed) {
     check("estimated fee present", true, /^\d+$/.test(String(attempts.at(-1)?.transaction?.feeLovelace)));
     const projected = attempts.at(-1)?.transaction?.projectedState;
     check("builder projection present", true, Boolean(projected));
+    const projectionResult = projected && before ? reconcileProjection(expected, before, attempts.at(-1).transaction) : null;
+    if (projectionResult) context.checks.push(...projectionResult.checks);
     json(join(context.dir, "projected-state.json"), {
+      projectedBalances: projectionResult?.projected ?? null, projectionChecks: projectionResult?.checks ?? [],
       calculatedFeeLovelace: attempts.at(-1)?.transaction?.feeLovelace ?? null,
       expected: effective.projectedFinancial, projectedState: projected ?? null,
     });
@@ -250,6 +267,18 @@ function checkExpected(context, expected, records, after, before, confirmed) {
   }
   if (before && after) {
     context.checks.push(...reconcile(expected, before, after, effective.unchanged ? [] : confirmed));
+    if (context.testId === "PP-12" && !effective.unchanged && expected.mode !== "recovery") {
+      const which = stage ?? "apply";
+      const base = context.intermediate ?? before;
+      const checks = verifyRevocationStage(which, base, after);
+      if (!stage) {
+        const tx = confirmed.at(-1);
+        checks.push(...reconcile(effectiveExpected(definition, "PP-12", ["apply", "--submit"]), base, after, [tx])
+          .map((c) => ({ ...c, name: "apply." + c.name })));
+      }
+      context.checks.push(...checks);
+      json(join(context.dir, which + "-verification.json"), checks);
+    }
     const settings = after.state.settings;
     if (!effective.unchanged && settings) {
       const address = (role) => after.wallets.find((wallet) => wallet.role === role).address;
@@ -317,6 +346,7 @@ export async function withCaseEvidence(testId, operation, args = process.argv.sl
       json(join(dir, "expected.json"), expected);
       beforeInventory = inventory(caseFiles());
       before = await capture(context, "before", "before");
+      context.before = before;
       if (context.interrupted) throw new Error("Execution interrupted before test operation");
       await operation(forwarded);
       operationExitCode = process.exitCode ?? 0;

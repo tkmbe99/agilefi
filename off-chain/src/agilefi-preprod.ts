@@ -136,22 +136,22 @@ async function main(args: string[]) {
   }
 
   if (command === "resume-settings") {
-    const { settings, record } = loadAgileFiSettingsDeployment(pendingPath(path), input);
+    const { settings, record } = loadAgileFiSettingsDeployment(existsSync(path) ? path : pendingPath(path), input);
     await verifyCreation(input, settings.ref, record.settings.creationTxId);
     await settings.fetch();
-    promote(path);
+    if (!existsSync(path)) promote(path);
     console.log(JSON.stringify(record, null, 2));
     return;
   }
 
   const { settings, account, record } = loadAgileFiDeployment(
-    command === "resume-account" ? pendingPath(path) : path, input,
+    command === "resume-account" && !existsSync(path) ? pendingPath(path) : path, input,
   );
   await verifyCreation(input, settings.ref, record.settings.creationTxId);
   await verifyCreation(input, account.ref, record.account.creationTxId);
   await settings.fetch();
   await account.fetch();
-  if (command === "resume-account") promote(path);
+  if (command === "resume-account" && !existsSync(path)) promote(path);
   console.log(JSON.stringify(record, null, 2));
 }
 

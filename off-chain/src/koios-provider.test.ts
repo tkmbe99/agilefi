@@ -127,3 +127,11 @@ describe("Koios chain tip compatibility for Settings", () => {
     await expect(new KoiosProvider("preprod").get("blocks/latest")).rejects.toThrow("HTTP 429");
   });
 });
+
+
+it("does not send an empty Bearer header for anonymous Mesh Koios requests", () => {
+  const headers = (provider: KoiosProvider) => (provider as unknown as {
+    _axiosInstance: { defaults: { headers: { common: Record<string, string> } & Record<string, unknown> } };
+  })._axiosInstance.defaults.headers;
+  expect(headers(new KoiosProvider("preprod")).common.Authorization).toBeUndefined();
+});

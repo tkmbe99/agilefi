@@ -1,4 +1,13 @@
+import { deserializeDatum } from "@meshsdk/core";
 import { isDeepStrictEqual } from "node:util";
+
+function accountFinanceSpent(cbor) {
+  const datum = deserializeDatum(cbor);
+  if (BigInt(datum.constructor) !== 0n || datum.fields?.length !== 1 || datum.fields[0].int === undefined) {
+    throw new Error("Invalid projected Account datum");
+  }
+  return String(datum.fields[0].int);
+}
 
 const wallets = ["owner", "finance", "supplier", "unauthorized"];
 const entities = [...wallets, "account", "settings"];
@@ -179,5 +188,91 @@ export function reconcile(expected, before, after, confirmed) {
     }
   }
   check("global lovelace conservation", String(-fee), String(allLovelace));
+  return checks;
+}
+
+/** Reconcile a hypothetical transaction against independently captured inputs. */
+export function reconcileProjection(expected, before, transaction) {
+  const projection = transaction.projectedState;
+  const identities = { ...before.state.identities };
+  for (const role of ["settings", "account"]) {
+    if (!identities[role] && transaction[role + "Nft"] && transaction.scriptAddress &&
+        expected.effective.projectedFinancial.nftMint[role] === 1) {
+      identities[role] = { unit: transaction[role + "Nft"], address: transaction.scriptAddress };
+    }
+  }
+  const rows = Object.fromEntries(entities.map((role) => [role, { ...stateUtxos(before, role) }]));
+  const addresses = new Map(before.wallets.map(({ role, address }) => [address, role]));
+  for (const role of ["account", "settings"]) if (identities[role]) addresses.set(identities[role].address, role);
+  const ref = ({ txHash, outputIndex }) => `${txHash}#${outputIndex}`;
+  const inputs = transaction.consumedUtxos.map((input) => {
+    const key = ref(input);
+    const matches = entities.filter((role) => rows[role][key]);
+    if (matches.length !== 1) throw new Error("Unresolved or duplicate projected input: " + key);
+    const role = matches[0], row = rows[role][key];
+    delete rows[role][key];
+    return { ref: key, ...row };
+  });
+  for (const [index, output] of projection.outputs.entries()) {
+    if (output.ref !== `${transaction.id}#${index}`) throw new Error("Projected output reference does not match transaction");
+    const role = addresses.get(output.address);
+    if (!role || rows[role][output.ref]) throw new Error("Unknown or duplicate projected output: " + output.ref);
+    rows[role][output.ref] = { address: output.address, value: output.value };
+  }
+  const projected = { phase: "projected", wallets: before.wallets.map((wallet) => {
+    const values = totals(rows[wallet.role]);
+    const { lovelace, ...native } = values;
+    return { ...wallet, balanceLovelace: String(lovelace ?? 0n), utxoCount: Object.keys(rows[wallet.role]).length,
+      nativeAssets: Object.fromEntries(Object.entries(native).map(([unit, amount]) => [unit, String(amount)])),
+      utxos: Object.fromEntries(Object.entries(rows[wallet.role]).map(([key, row]) => [key, row.value])) };
+  }), state: { account: null, settings: null, identities }};
+  for (const role of ["account", "settings"]) {
+    const entries = Object.entries(rows[role]);
+    if (!entries.length) continue;
+    if (entries.length !== 1) throw new Error("Multiple projected " + role + " outputs");
+    const [key, row] = entries[0];
+    const [txHash, outputIndex] = key.split("#");
+    projected.state[role] = { utxo: { input: { txHash, outputIndex: Number(outputIndex) }, address: row.address,
+      amount: Object.entries(row.value).map(([unit, quantity]) => ({ unit, quantity })) }};
+    if (role === "account") {
+      projected.state.account.balanceLovelace = row.value.lovelace;
+      const output = projection.outputs.find((item) => item.ref === key);
+      projected.state.account.financeSpentLovelace = output
+        ? accountFinanceSpent(output.datumCbor) : before.state.account?.financeSpentLovelace;
+    }
+  }
+  const hypothetical = { ...expected, mode: "projection", effective: { ...expected.effective, unchanged: false,
+    financial: expected.effective.projectedFinancial }};
+  const tx = { id: transaction.id, fee: transaction.feeLovelace, valid: projection.valid,
+    otherValueEffects: projection.otherValueEffects, collateralConsumedLovelace: "0", mint: projection.mint,
+    resolvedInputs: inputs, outputs: projection.outputs };
+  return { projected, checks: reconcile(hypothetical, before, projected, [tx]).map((check) => ({
+    ...check, name: "projection." + check.name,
+  })) };
+}
+
+export function verifyRevocationStage(stage, before, after) {
+  const checks = [];
+  const check = (name, expected, observed) => checks.push({ name: stage + "." + name, expected, observed,
+    pass: isDeepStrictEqual(expected, observed) });
+  const from = before.state.settings, to = after.state.settings;
+  if (!from || !to || !before.state.account || !after.state.account) throw new Error("PP-12 stage snapshot missing contract state");
+  check("account unchanged", before.state.account, after.state.account);
+  check("original Finance authorized", true, Boolean(from.policy.current.finance));
+  if (stage === "propose") {
+    check("pending absent before", null, from.datum.next);
+    check("pending exists", true, to.datum.next !== null && Number.isSafeInteger(to.datum.nextApply));
+    check("active policy unchanged", from.datum.current, to.datum.current);
+    check("original Finance still authorized", from.policy.current.finance, to.policy.current.finance);
+    check("pending Finance revoked", null, to.policy.pending?.finance);
+    check("pending suppliers unchanged", from.policy.current.suppliers, to.policy.pending?.suppliers);
+    check("pending budget unchanged", from.policy.current.budgetLimitLovelace, to.policy.pending?.budgetLimitLovelace);
+  } else {
+    check("pending before present", true, from.datum.next !== null && Number.isSafeInteger(from.datum.nextApply));
+    check("proposal became active", from.datum.next, to.datum.current);
+    check("Finance revoked", null, to.policy.current.finance);
+    check("pending cleared", null, to.datum.next);
+    check("apply time cleared", null, to.datum.nextApply);
+  }
   return checks;
 }

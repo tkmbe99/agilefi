@@ -55,7 +55,14 @@ export async function runDeployment(testId, args = process.argv.slice(2)) {
   if (creation) {
     const previous = pendingSubmit(testId, operation);
     if (recover) {
-      if (previous) evidencePath = join(instanceDirectory, "transactions", previous.recordId + ".json");
+      const file = existsSync(destination) ? destination : pendingPath;
+      if (!previous || !existsSync(file)) throw new Error("Recovery requires matching unresolved transaction and deployment files");
+      const payload = JSON.parse(readFileSync(file, "utf8"));
+      const storedId = payload?.[isSettings ? "settings" : "account"]?.creationTxId;
+      if (!storedId || previous.transaction?.id && previous.transaction.id !== storedId) {
+        throw new Error("Recovery deployment does not match unresolved transaction");
+      }
+      evidencePath = join(instanceDirectory, "transactions", previous.recordId + ".json");
     } else {
       if (existsSync(destination) || existsSync(pendingPath) ||
           (submit && (previous || findResults(testId, "CONFIRMED", operation).length))) {
@@ -128,7 +135,7 @@ export async function runDeployment(testId, args = process.argv.slice(2)) {
         return;
       }
     } else {
-      const evidence = success ? destination : pendingPath;
+      const evidence = existsSync(destination) ? destination : pendingPath;
       const payload = existsSync(evidence) ? JSON.parse(readFileSync(evidence, "utf8")) : null;
       const id = payload?.[isSettings ? "settings" : "account"]?.creationTxId;
       const retryable = Boolean(id || (sent && transaction?.id));

@@ -247,3 +247,24 @@ to verify and finalize the CLI's existing pending deployment JSON. For other
 submitting scripts, pass `--recover <record.json>`. For PP-12, specify the
 affected stage explicitly before `--recover`. Recovery only checks and updates
 existing evidence. After confirmation, resume at the next outstanding case.
+
+
+### Final review verification
+
+Dry-run projections use only captured inputs and builder outputs, with exact
+lovelace and asset reconciliation. The hypothetical result and its checks are
+written in `projected-state.json`. Observed before/after captures remain
+separate. PP-12 checks proposal policy and fee before allowing Apply, and
+reconciles Apply separately as well as the entire case.
+
+Local subprocess tests send real SIGINT and SIGTERM to an isolated fixture.
+The deployment child cannot submit to any network. The tests verify the
+partial ZIP and checksums, preservation of an unresolved transaction, exit
+of the child process, refusal to retry, and explicit recovery of the same ID.
+Run with `npm test -- tests/preprod/interruption.test.mjs`. Optionally set
+`AGILEFI_INTERRUPT_EVIDENCE_DIR` to an absolute new directory to retain the
+synthetic evidence for independent review.
+
+Historical ledger verification is read-only: Koios provides transaction info,
+CBOR and referenced outputs. Anonymous requests omit Authorization instead of
+sending an empty Bearer header.

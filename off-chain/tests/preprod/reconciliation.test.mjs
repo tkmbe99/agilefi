@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { finishEvidence, json, verifyCaseEvidence } from "./evidence-files.mjs";
-import { cst, MeshWallet } from "@meshsdk/core";
+import { cst, MeshWallet, mConStr0, serializeData } from "@meshsdk/core";
 import { builtEvidence, confirmedTransaction } from "./ledger-evidence.mjs";
-import { effectiveExpected, reconcile } from "./reconciliation.mjs";
+import { effectiveExpected, reconcile, reconcileProjection, verifyRevocationStage } from "./reconciliation.mjs";
 
 const matrix = JSON.parse(readFileSync(new URL("./expected-results.json", import.meta.url)));
 const roles = ["owner", "finance", "supplier", "unauthorized"];
@@ -116,4 +116,67 @@ test("an apparently successful case is incomplete if a required file is missing 
   assert.throws(() => verifyCaseEvidence(dir), /checksum failed/);
   rmSync(join(dir, "after/state.json"));
   assert.throws(() => verifyCaseEvidence(dir), /checksum failed/);
+});
+
+test("projected Settings creation checks balances, fee, input identity and NFT independently", () => {
+  const before = point("before", { [ref("a")]: { lovelace: "8000000" } });
+  const tx = { id: "b".repeat(64), feeLovelace: "200000", settingsNft: nft, scriptAddress: "settings",
+    consumedUtxos: [{ txHash: "a".repeat(64), outputIndex: 0 }],
+    projectedState: { valid: true, otherValueEffects: false, mint: { [nft]: "1" }, outputs: [
+      { ref: ref("b"), address: "settings", value: { lovelace: "5000000", [nft]: "1" } },
+      { ref: "b".repeat(64) + "#1", address: "owner", value: { lovelace: "2800000" } },
+    ] }};
+  const expected = logical("PP-01");
+  const result = reconcileProjection(expected, before, tx);
+  assert.deepEqual(result.checks.filter(({pass}) => !pass), []);
+  assert.equal(result.projected.state.settings.utxo.amount[0].quantity, "5000000");
+  assert.equal(before.state.settings, null);
+  const bad = structuredClone(tx);
+  bad.projectedState.outputs[0].value.lovelace = "4900000";
+  bad.projectedState.outputs[1].value.lovelace = "2900000";
+  assert(reconcileProjection(expected, before, bad).checks.some(({pass,name}) => !pass && name === "projection.settings.lovelace delta"));
+  bad.projectedState.mint[nft] = "2";
+  assert(reconcileProjection(expected, before, bad).checks.some(({pass,name}) => !pass && name === "projection.mint/burn"));
+  assert.throws(() => reconcileProjection(expected, before, {...tx, consumedUtxos: [{txHash: "c".repeat(64), outputIndex: 0}]}), /Unresolved/);
+});
+
+test("PP-12 requires unchanged active policy after propose and exact application after Apply", () => {
+  const old = { finance: "finance-key", suppliers: ["supplier"], budgetLimitLovelace: "30000000" };
+  const proposal = { ...old, finance: null };
+  const account = { balanceLovelace: "45000000", financeSpentLovelace: "25000000" };
+  const snapshot = (current, pending, time) => ({ state: { account, settings: {
+    datum: { current, next: pending, nextApply: time }, policy: { current, pending },
+  } } });
+  const before = snapshot(old, null, null);
+  const middle = snapshot(old, proposal, 1000);
+  const after = snapshot(proposal, null, null);
+  assert(verifyRevocationStage("propose", before, middle).every(({pass})=>pass));
+  assert(verifyRevocationStage("apply", middle, after).every(({pass})=>pass));
+  assert(verifyRevocationStage("propose", before, after).some(({pass})=>!pass));
+  assert(verifyRevocationStage("apply", middle, snapshot({...proposal, budgetLimitLovelace:"1"},null,null)).some(({pass})=>!pass));
+  const bad = structuredClone(after);
+  bad.state.account.financeSpentLovelace = "0";
+  assert(verifyRevocationStage("apply", middle, bad).some(({pass})=>!pass));
+});
+
+test("projected finance payment checks Account spending and supplier amount", () => {
+  const before = point("before", {});
+  const finance = before.wallets.find(({role}) => role === "finance");
+  finance.utxos = { [ref("a")]: {lovelace: "1000000"} };
+  finance.balanceLovelace = "1000000";
+  finance.utxoCount = 1;
+  before.state.identities.account = {address:"account",unit:nft};
+  const settingsNft = "e".repeat(56)+"0011";
+  before.state.identities.settings = {address:"settings",unit:settingsNft};
+  before.state.settings = {utxo:{input:{txHash:"e".repeat(64),outputIndex:0},address:"settings",amount:[{unit:"lovelace",quantity:"5000000"},{unit:settingsNft,quantity:"1"}]}};
+  before.state.account = {balanceLovelace:"100000000",financeSpentLovelace:"0",utxo:{input:{txHash:"c".repeat(64),outputIndex:0},address:"account",amount:[{unit:"lovelace",quantity:"100000000"},{unit:nft,quantity:"1"}]}};
+  const tx = {id:"b".repeat(64),feeLovelace:"200000",consumedUtxos:[{txHash:"c".repeat(64),outputIndex:0},{txHash:"a".repeat(64),outputIndex:0}],projectedState:{valid:true,otherValueEffects:false,mint:{},outputs:[
+    {ref:ref("b"),address:"account",value:{lovelace:"90000000",[nft]:"1"},datumCbor:serializeData(mConStr0([10000000n]),"Mesh")},
+    {ref:"b".repeat(64)+"#1",address:"supplier",value:{lovelace:"10000000"}},
+    {ref:"b".repeat(64)+"#2",address:"finance",value:{lovelace:"800000"}}
+  ]}};
+  const expected=logical("PP-04");
+  assert.deepEqual(reconcileProjection(expected,before,tx).checks.filter(({pass})=>!pass),[]);
+  tx.projectedState.outputs[0].datumCbor=serializeData(mConStr0([0n]),"Mesh");
+  assert(reconcileProjection(expected,before,tx).checks.some(({name,pass})=>name==="projection.Finance spent"&&!pass));
 });

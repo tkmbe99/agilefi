@@ -14,7 +14,9 @@ export class KoiosProvider extends MeshKoiosProvider {
   private readonly costModelsApiUrl: string;
 
   constructor(network: Network, private readonly costModelsApiToken?: string) {
-    super(network === "mainnet" ? "api" : network, costModelsApiToken ?? "");
+    // Mesh omits Authorization only for an undefined token; an empty string sends
+    // "Bearer " and can produce HTTP 403. Its declaration omits the anonymous overload.
+    super(network === "mainnet" ? "api" : network, (costModelsApiToken || undefined)!);
     this.costModelsApiUrl = API_URLS[network];
   }
 
