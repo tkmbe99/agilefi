@@ -67,10 +67,27 @@ async function main(args: string[]) {
   }
   const { wallet, provider } = await createAgileFiWallet("owner", config.env);
   const input = { wallet, provider, network: "preprod" } as const;
+  let interrupted = false;
+  const assertNotInterrupted = () => {
+    if (interrupted) throw new Error("Interrupted before submission");
+  };
+  if (process.send) {
+    const stop = () => { interrupted = true; };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+    process.on("message", (message) => {
+      if (message === "interrupt") stop();
+    });
+  }
+  const builtEvidence = (built: BuiltTx, kind: "account" | "settings", ref: { address: string; unit: string }) =>
+    process.send?.({ kind: "built", contract: kind, id: built.txHash, cbor: built.tx, ref });
   const requireConfirmed = async (built: BuiltTx, address: string) => {
+    assertNotInterrupted();
     await built.sign();
+    assertNotInterrupted();
     console.log(`Submitting ${built.txHash}`);
     await built.submit();
+    process.send?.({ kind: "submitted", id: built.txHash });
     await waitForTx(provider, built.txHash, address);
   };
 
@@ -82,6 +99,7 @@ async function main(args: string[]) {
     const { built, settings } = await AgileFiSettings.launch(input, {
       financeKeyHash, budgetLovelace: lovelace(budget), suppliers,
     });
+    builtEvidence(built, "settings", settings.ref);
     if (dryRun) {
       console.log("DRY RUN — built TxID " + built.txHash + ". No transaction submitted.");
       return;
@@ -102,6 +120,7 @@ async function main(args: string[]) {
     const { built, account } = await AgileFiAccount.open(input, settings.deployment, {
       lovelace: lovelace(initial),
     });
+    builtEvidence(built, "account", account.ref);
     if (dryRun) {
       console.log("DRY RUN — built TxID " + built.txHash + ". No transaction submitted.");
       return;
@@ -139,4 +158,6 @@ async function main(args: string[]) {
 main(process.argv.slice(2)).catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;
+}).finally(() => {
+  if (process.connected) process.disconnect?.();
 });

@@ -1,3 +1,4 @@
+import { builtEvidence } from "./ledger-evidence.mjs";
 import assert from "node:assert/strict";
 import { assertCaseRunning, positiveControl } from "./evidence-case.mjs";
 import { resolve } from "node:path";
@@ -102,7 +103,7 @@ async function beforeState(id, spec, ctx, previous) {
 
 async function runNegative(spec, ctx, before) {
   // Build a positive control on the same state before evaluating the rejected action.
-  positiveControl(await spec.control(ctx));
+  await positiveControl(spec.controlScenario, () => spec.control(ctx));
   let failure;
   try {
     await spec.build(ctx, before);
@@ -259,12 +260,7 @@ export async function runCase(id, spec, args = process.argv.slice(2)) {
     }
 
     const built = await spec.build(ctx, before);
-    const outRef = ({ txHash, outputIndex }) => ({ txHash, outputIndex });
-    const transaction = {
-      id: built.txHash, feeLovelace: built.fee,
-      consumedUtxos: built.inputs.map(outRef),
-      referenceUtxos: built.referenceInputs.map(outRef),
-    };
+    const transaction = builtEvidence(built);
     if (id === "PP-15") assert.deepEqual(transaction.referenceUtxos, [], "PP-15 must have no reference inputs");
     if (!submit) {
       updateTransactionRecord(path, "DRY_RUN_SUCCESS", { transaction, stage });

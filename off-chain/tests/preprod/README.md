@@ -174,6 +174,38 @@ stops the runner before the next case. An operation already in progress can
 still finish. Use the confirmed or pending records to determine the chain state
 before resuming. Hard termination or power loss can prevent ZIP finalization.
 
+### Financial and source verification
+
+The evidence keeps the independent case definition and its effective dry-run,
+submit or recovery expectations in `expected.json`. Reports record each check
+with its expected value, observed value and verdict. The framework reconciles
+decimal lovelace, exact wallet and script UTxO sets, transfers, fees and NFTs.
+Dry-runs, read-only cases and expected rejections require identical before and
+after state. The builder projection is saved separately for a successful
+dry-run. Recovery reconciles the indexed transaction without assuming the
+initial snapshot predates inclusion.
+
+For confirmed transactions, the framework validates the indexed transaction
+CBOR against its ID and block and resolves spent, reference and collateral
+inputs. A collateral return in the body is a conditional output and is not
+credited to the valid transaction. A failed or missing chain lookup is
+incomplete evidence, not a successful reconciliation.
+
+`run-info.json` and `environment.json` record the Git revision and working tree,
+tool versions and public configuration. A lifecycle run copies the first and
+last available successful captures to `initial/` and `final/` and records
+their source case. A partial run or unavailable required evidence does not
+produce a successful lifecycle result. The runner distinguishes PASS, FAIL,
+INCOMPLETE and INTERRUPTED. Deployment uses a structured child channel for
+builder evidence. On interruption it suppresses new submissions where possible
+and preserves a pending deployment for recovery if submission may have started.
+
+Run the offline framework checks:
+
+```bash
+npm test -- tests/preprod/reconciliation.test.mjs
+```
+
 ### Review PP-01 before submitting the lifecycle
 
 Use the individual case for the preliminary dry-run. Omit `--submit` and

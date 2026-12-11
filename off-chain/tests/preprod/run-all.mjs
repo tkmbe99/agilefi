@@ -1,8 +1,9 @@
+import { captureEndpoints, writeRunMetadata } from "./run-metadata.mjs";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkEvidencePath, copyRecords, evidenceRedactor, operationalFiles } from "./evidence-records.mjs";
-import { finishEvidence, openEvidenceDirectory } from "./evidence-files.mjs";
+import { finishEvidence, openEvidenceDirectory, verifyCaseEvidence } from "./evidence-files.mjs";
 import { instanceId, invocationDirectory, network } from "./paths.mjs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -65,7 +66,9 @@ async function run() {
   const errors = [];
   let blocked;
   const fullSelection = from === 0 && to === cases.length - 1;
+  let endpoints = false;
   try {
+    writeRunMetadata(dir, startedAt, "lifecycle");
     for (const [index, { id, file, mutates }] of cases.entries()) {
       if (index < from || index > to) {
         results.push({ id, status: "SKIPPED", reason: "outside selected range" });
@@ -85,16 +88,22 @@ async function run() {
 ${id} ${file}`);
       const child = await execute(file, args, running);
       const seconds = ((performance.now() - begin) / 1000).toFixed(2);
-      if (child.status !== 0 || child.error || running.interrupted) {
-        blocked = `stopped after ${id}`;
-        results.push({
-          id, status: "FAIL", seconds,
-          reason: child.error ? "Unable to start test script" : child.signal ?? (running.interrupted ? "execution interrupted" : `exit ${child.status}`),
-        });
-      } else {
-        if (!values.submit && mutates) blocked = `${id} was simulated and did not advance the on-chain state`;
-        results.push({ id, status: "PASS", seconds, reason: !values.submit && mutates ? "dry-run only" : undefined });
+      let result;
+      try {
+        result = JSON.parse(readFileSync(join(dir, id, "result.json"), "utf8"));
+      } catch { /* classified as incomplete below */ }
+      let evidenceProblem;
+      if (child.status === 0 && result?.status === "PASS") {
+        try { verifyCaseEvidence(join(dir, id)); }
+        catch (error) { evidenceProblem = evidenceRedactor()(error.message); }
       }
+      const status = running.interrupted ? "INTERRUPTED" :
+        child.status === 0 && result?.status === "PASS" && !evidenceProblem ? "PASS" :
+        result?.status && ["FAIL", "INCOMPLETE", "INTERRUPTED"].includes(result.status) ? result.status : "INCOMPLETE";
+      if (status !== "PASS") blocked = `stopped after ${id}`;
+      else if (!values.submit && mutates) blocked = `${id} was simulated and did not advance the on-chain state`;
+      results.push({ id, status, seconds,
+        reason: evidenceProblem ?? result?.category ?? (child.error ? "unable to start case" : child.signal ?? "case result unavailable") });
     }
     if (fullSelection) {
       const archive = join(dir, "agilefi-records", network, instanceId);
@@ -106,11 +115,18 @@ ${id} ${file}`);
   } finally {
     const count = (status) => results.filter((result) => result.status === status).length;
     const seconds = ((performance.now() - started) / 1000).toFixed(2);
-    const failed = count("FAIL") > 0 || errors.length > 0 || running.interrupted;
+    try {
+      endpoints = captureEndpoints(dir, results);
+    } catch {
+      errors.push("Unable to preserve initial and final snapshots");
+    }
+    const complete = count("PASS") === to - from + 1 && endpoints;
+    const status = running.interrupted || count("INTERRUPTED") ? "INTERRUPTED" :
+      count("FAIL") ? "FAIL" : !complete || errors.length ? "INCOMPLETE" : "PASS";
     const summary = {
       instanceId, network, startedAt, endedAt: new Date().toISOString(), seconds,
       mode: values.submit ? "submit" : "dry-run", from: values.from, to: values.to,
-      status: failed ? "FAIL" : "PASS", partial: failed || !fullSelection || count("SKIPPED") > 0,
+      status, partial: status !== "PASS" || !fullSelection,
       interrupted: running.interrupted, errors, results,
     };
     const report = [
@@ -118,11 +134,11 @@ ${id} ${file}`);
       ...results.map(({ id, status, seconds = "0.00", reason }) =>
         `${id} ${status} ${seconds}s${reason ? ` — ${reason}` : ""}`),
       ...errors,
-      `PASS ${count("PASS")} | FAIL ${count("FAIL")} | SKIPPED ${count("SKIPPED")} | ${seconds}s`,
+      `${status} | PASS ${count("PASS")} | FAIL ${count("FAIL")} | INCOMPLETE ${count("INCOMPLETE")} | INTERRUPTED ${count("INTERRUPTED")} | SKIPPED ${count("SKIPPED")} | ${seconds}s`,
     ].join("\n");
     console.log(report);
     finishEvidence(dir, summary, report);
-    if (failed) process.exitCode = 1;
+    if (status !== "PASS") process.exitCode = 1;
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", interrupt);
   }

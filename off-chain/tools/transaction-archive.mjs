@@ -82,6 +82,7 @@ export function createTransactionRecord({
     writeAtomic(path, {
       schemaVersion: 1, recordId, sequence, instanceId, testId, recordedAt,
       network, provider, operation, actor, mode, transaction, status,
+      ...(testId ? { logicalOperationId: `${network}/${instanceId}/${testId}/${operation}` } : {}),
       history: [{ status, at: recordedAt }],
     }, false);
     return path;
@@ -141,5 +142,19 @@ export function updateTransactionRecord(path, status, details = {}) {
     record.history.push({ status, at, stage, note });
     writeAtomic(path, record, true);
     return record;
+  });
+}
+
+/** Attach independently captured states without altering a deployment verdict or its history. */
+export function attachDeploymentStates(path, stateBefore, stateAfter) {
+  const directory = dirname(dirname(resolve(path)));
+  return withTransactionArchiveLock(directory, () => {
+    const record = readTransactionRecord(path);
+    if (!["SettingsLaunch", "OpenAccount"].includes(record.operation)) {
+      throw new Error("Only deployment records accept independent deployment states");
+    }
+    if (stateBefore && !record.stateBefore) record.stateBefore = stateBefore;
+    if (stateAfter) record.stateAfter = stateAfter;
+    writeAtomic(path, record, true);
   });
 }

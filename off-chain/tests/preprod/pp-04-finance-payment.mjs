@@ -1,3 +1,4 @@
+import { builtEvidence } from "./ledger-evidence.mjs";
 import { assertCaseRunning, withCaseEvidence } from "./evidence-case.mjs";
 import { resolve } from "node:path";
 import { deploymentPath, instanceId, recordsRoot, findResults, unresolvedSubmit, invocationDirectory } from "./paths.mjs";
@@ -124,7 +125,7 @@ async function main(args) {
 
     stage = "build";
     const built = await account.pay("finance", supplier, payment);
-    const transaction = { id: built.txHash };
+    const transaction = builtEvidence(built);
     if (!submit) {
       result = "DRY_RUN_SUCCESS";
       updateTransactionRecord(path, result, { transaction, stage });

@@ -1,12 +1,14 @@
+import { assertCaseRunning, caseSignal, registerDeploymentRecord } from "./evidence-case.mjs";
+import { builtEvidence } from "./ledger-evidence.mjs";
 import { agileFiAddress, loadChainEnv } from "../../dist/node.js";
-import { spawnSync } from "node:child_process";
+import { fork } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deploymentPath, findResults, instanceDirectory, instanceId, network, offChain, pendingSubmit, recordsRoot, settingsPath } from "./paths.mjs";
 
 import { createTransactionRecord, updateTransactionRecord } from "../../tools/transaction-archive.mjs";
 
-export function runDeployment(testId, args = process.argv.slice(2)) {
+export async function runDeployment(testId, args = process.argv.slice(2)) {
   const creation = testId !== "PP-03";
   const usage = `Usage: ${testId}${creation ? " [--submit | --recover]" : ""}`;
   if (args.length === 1 && args[0] === "--help") {
@@ -71,21 +73,53 @@ export function runDeployment(testId, args = process.argv.slice(2)) {
       if (!submit) command.push("--dry-run");
     }
   }
-  // Prevent duplicate submissions even when a confirmation timed out.
-  const child = spawnSync(process.execPath, [join(offChain, "dist/agilefi-preprod.js"), ...command], {
-    cwd: offChain,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
+  if (evidencePath) registerDeploymentRecord(evidencePath);
+  assertCaseRunning();
+  const child = fork(join(offChain, "dist/agilefi-preprod.js"), command, {
+    cwd: offChain, stdio: ["ignore", "pipe", "pipe", "ipc"], execArgv: [],
   });
-  if (child.stdout) process.stdout.write(child.stdout);
-  if (child.stderr) process.stderr.write(child.stderr);
-  if (child.error) console.error(child.error.message);
-  const success = child.status === 0 && !child.error;
+  const signal = caseSignal();
+  const interrupt = () => {
+    if (child.connected) child.send("interrupt", () => {});
+  };
+  signal?.addEventListener("abort", interrupt, { once: true });
+  let lastError = "";
+  let transaction;
+  let evidenceError;
+  let sent = false;
+  child.stdout.on("data", (data) => process.stdout.write(data));
+  child.stderr.on("data", (data) => {
+    lastError = (lastError + data.toString()).slice(-4096);
+    process.stderr.write(data);
+  });
+  child.on("message", (message) => {
+    if (!evidencePath) return;
+    try {
+      if (message.kind === "built") {
+        transaction = {
+          ...builtEvidence({ cbor: message.cbor }, message.id),
+          [`${message.contract}Nft`]: message.ref.unit, scriptAddress: message.ref.address,
+        };
+        updateTransactionRecord(evidencePath, "PENDING", { transaction, stage: "built" });
+      } else if (message.kind === "submitted" && transaction?.id === message.id) {
+        sent = true;
+        updateTransactionRecord(evidencePath, "SUBMITTED", { stage: "submission" });
+      }
+    } catch (error) {
+      evidenceError = error;
+    }
+  });
+  const outcome = await new Promise((resolve) => {
+    child.once("error", (error) => resolve({ error }));
+    child.once("close", (status, signal) => resolve({ status, signal }));
+  }).finally(() => signal?.removeEventListener("abort", interrupt));
+  const success = outcome.status === 0 && !outcome.error && !evidenceError;
+  if (evidenceError) console.error("Could not record structured deployment evidence");
   if (evidencePath) {
     if (recover && !success) {
       console.error("Recovery did not confirm the transaction. The existing record is still available.");
     } else if (!submit && !recover) {
-      const id = /DRY RUN — built TxID ([0-9a-f]{64})/.exec(child.stdout ?? "")?.[1];
+      const id = transaction?.id;
       updateTransactionRecord(evidencePath, success && id ? "DRY_RUN_SUCCESS" : "ERROR", {
         stage: "build", transaction: id ? { id } : undefined,
       });
@@ -97,9 +131,9 @@ export function runDeployment(testId, args = process.argv.slice(2)) {
       const evidence = success ? destination : pendingPath;
       const payload = existsSync(evidence) ? JSON.parse(readFileSync(evidence, "utf8")) : null;
       const id = payload?.[isSettings ? "settings" : "account"]?.creationTxId;
-      const retryable = id || child.error || child.signal;
-      const timedOut = child.stderr?.includes("was not confirmed in time");
-      const status = success ? "CONFIRMED" : timedOut ? "TIMEOUT" : retryable ? "PENDING" : "ERROR";
+      const retryable = Boolean(id || (sent && transaction?.id));
+      const timedOut = lastError.includes("was not confirmed in time");
+      const status = success ? "CONFIRMED" : timedOut ? "TIMEOUT" : sent ? "SUBMITTED" : retryable ? "PENDING" : "ERROR";
       updateTransactionRecord(evidencePath, status, {
         stage: recover ? "recovery" : "deployment",
         transaction: id ? { id } : undefined,

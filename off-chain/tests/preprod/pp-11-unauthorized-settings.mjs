@@ -13,6 +13,7 @@ const spec = {
   previous: ["PP-10", "CONFIRMED"],
   actor: "finance",
   negative: true,
+  controlScenario: { actor: "owner", operation: "SettingsPropose", amountLovelace: "0" },
   control: async ({ make, supplier }) => (await make("owner")).settings.propose(revoked(supplier)),
   build: async ({ network, provider, settings, supplier, signerKey, wallet }, { liveSettings }) =>
     new TxBuilder({ network, provider }).build(proposeParts({

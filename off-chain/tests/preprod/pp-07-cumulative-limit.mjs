@@ -64,7 +64,8 @@ async function main(submit) {
 
     // The control uses the same signer, supplier and contract state with an allowed amount.
     stage = "control-build";
-    positiveControl(await account.pay("finance", supplier, 2_000_000n));
+    await positiveControl({ actor: "finance", operation: "PayAsFinance", amountLovelace: "2000000" },
+      () => account.pay("finance", supplier, 2_000_000n));
 
     stage = "budget-test-build";
     let failure;

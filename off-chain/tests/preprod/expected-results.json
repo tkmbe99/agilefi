@@ -1,17 +1,331 @@
 {
-  "PP-01": {"operation":"SettingsLaunch","confirmedTransactions":1,"balanceLovelace":null,"financeSpentLovelace":null,"settingsPresent":true},
-  "PP-02": {"operation":"OpenAccount","confirmedTransactions":1,"balanceLovelace":"100000000","financeSpentLovelace":"0","settingsPresent":true},
-  "PP-03": {"operation":"VerifyDeployment","confirmedTransactions":0,"balanceLovelace":"100000000","financeSpentLovelace":"0","settingsPresent":true},
-  "PP-04": {"operation":"PayAsFinance","amountLovelace":"10000000","confirmedTransactions":1,"balanceLovelace":"90000000","financeSpentLovelace":"10000000","settingsPresent":true},
-  "PP-05": {"operation":"PayAsFinance","amountLovelace":"50000000","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"90000000","financeSpentLovelace":"10000000","settingsPresent":true},
-  "PP-06": {"operation":"PayAsFinance","amountLovelace":"15000000","confirmedTransactions":1,"balanceLovelace":"75000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-07": {"operation":"PayAsFinance","amountLovelace":"6000000","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"75000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-08": {"operation":"PayAsOwner","amountLovelace":"50000000","confirmedTransactions":1,"balanceLovelace":"25000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-09": {"operation":"PayAsFinance","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"25000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-10": {"operation":"Deposit","amountLovelace":"20000000","confirmedTransactions":1,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-11": {"operation":"SettingsPropose","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-12": {"operation":"RevokeFinance","confirmedTransactions":2,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-13": {"operation":"PayAsFinance","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
-  "PP-14": {"operation":"SettingsClose","confirmedTransactions":1,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":false},
-  "PP-15": {"operation":"CloseAccount","confirmedTransactions":1,"balanceLovelace":null,"financeSpentLovelace":null,"settingsPresent":false}
+  "PP-01": {
+    "operation": "SettingsLaunch",
+    "confirmedTransactions": 1,
+    "balanceLovelace": null,
+    "financeSpentLovelace": null,
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "-5000000",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "5000000"
+      },
+      "feePayer": "owner",
+      "nftMint": {
+        "settings": 1
+      }
+    }
+  },
+  "PP-02": {
+    "operation": "OpenAccount",
+    "confirmedTransactions": 1,
+    "balanceLovelace": "100000000",
+    "financeSpentLovelace": "0",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "-100000000",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "100000000",
+        "settings": "0"
+      },
+      "feePayer": "owner",
+      "nftMint": {
+        "account": 1
+      }
+    }
+  },
+  "PP-03": {
+    "operation": "VerifyDeployment",
+    "confirmedTransactions": 0,
+    "balanceLovelace": "100000000",
+    "financeSpentLovelace": "0",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "0"
+      },
+      "feePayer": null,
+      "nftMint": {}
+    }
+  },
+  "PP-04": {
+    "operation": "PayAsFinance",
+    "amountLovelace": "10000000",
+    "confirmedTransactions": 1,
+    "balanceLovelace": "90000000",
+    "financeSpentLovelace": "10000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "10000000",
+        "unauthorized": "0",
+        "account": "-10000000",
+        "settings": "0"
+      },
+      "feePayer": "finance",
+      "nftMint": {}
+    }
+  },
+  "PP-05": {
+    "operation": "PayAsFinance",
+    "amountLovelace": "50000000",
+    "rejectionStage": "script-evaluation",
+    "confirmedTransactions": 0,
+    "balanceLovelace": "90000000",
+    "financeSpentLovelace": "10000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "0"
+      },
+      "feePayer": null,
+      "nftMint": {}
+    },
+    "positiveControl": {
+      "actor": "finance",
+      "operation": "PayAsFinance",
+      "amountLovelace": "10000000"
+    }
+  },
+  "PP-06": {
+    "operation": "PayAsFinance",
+    "amountLovelace": "15000000",
+    "confirmedTransactions": 1,
+    "balanceLovelace": "75000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "15000000",
+        "unauthorized": "0",
+        "account": "-15000000",
+        "settings": "0"
+      },
+      "feePayer": "finance",
+      "nftMint": {}
+    }
+  },
+  "PP-07": {
+    "operation": "PayAsFinance",
+    "amountLovelace": "6000000",
+    "rejectionStage": "script-evaluation",
+    "confirmedTransactions": 0,
+    "balanceLovelace": "75000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "0"
+      },
+      "feePayer": null,
+      "nftMint": {}
+    },
+    "positiveControl": {
+      "actor": "finance",
+      "operation": "PayAsFinance",
+      "amountLovelace": "2000000"
+    }
+  },
+  "PP-08": {
+    "operation": "PayAsOwner",
+    "amountLovelace": "50000000",
+    "confirmedTransactions": 1,
+    "balanceLovelace": "25000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "50000000",
+        "unauthorized": "0",
+        "account": "-50000000",
+        "settings": "0"
+      },
+      "feePayer": "owner",
+      "nftMint": {}
+    }
+  },
+  "PP-09": {
+    "operation": "PayAsFinance",
+    "rejectionStage": "script-evaluation",
+    "confirmedTransactions": 0,
+    "balanceLovelace": "25000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "0"
+      },
+      "feePayer": null,
+      "nftMint": {}
+    },
+    "positiveControl": {
+      "actor": "finance",
+      "operation": "PayAsFinance",
+      "amountLovelace": "2000000"
+    }
+  },
+  "PP-10": {
+    "operation": "Deposit",
+    "amountLovelace": "20000000",
+    "confirmedTransactions": 1,
+    "balanceLovelace": "45000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "-20000000",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "20000000",
+        "settings": "0"
+      },
+      "feePayer": "owner",
+      "nftMint": {}
+    }
+  },
+  "PP-11": {
+    "operation": "SettingsPropose",
+    "rejectionStage": "script-evaluation",
+    "confirmedTransactions": 0,
+    "balanceLovelace": "45000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "0"
+      },
+      "feePayer": null,
+      "nftMint": {}
+    },
+    "positiveControl": {
+      "actor": "owner",
+      "operation": "SettingsPropose",
+      "amountLovelace": "0"
+    }
+  },
+  "PP-12": {
+    "operation": "RevokeFinance",
+    "confirmedTransactions": 2,
+    "balanceLovelace": "45000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "0"
+      },
+      "feePayer": "owner",
+      "nftMint": {}
+    }
+  },
+  "PP-13": {
+    "operation": "PayAsFinance",
+    "rejectionStage": "script-evaluation",
+    "confirmedTransactions": 0,
+    "balanceLovelace": "45000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": true,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "0",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "0"
+      },
+      "feePayer": null,
+      "nftMint": {}
+    },
+    "positiveControl": {
+      "actor": "owner",
+      "operation": "PayAsOwner",
+      "amountLovelace": "2000000"
+    }
+  },
+  "PP-14": {
+    "operation": "SettingsClose",
+    "confirmedTransactions": 1,
+    "balanceLovelace": "45000000",
+    "financeSpentLovelace": "25000000",
+    "settingsPresent": false,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "5000000",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "0",
+        "settings": "-5000000"
+      },
+      "feePayer": "owner",
+      "nftMint": {
+        "settings": -1
+      }
+    }
+  },
+  "PP-15": {
+    "operation": "CloseAccount",
+    "confirmedTransactions": 1,
+    "balanceLovelace": null,
+    "financeSpentLovelace": null,
+    "settingsPresent": false,
+    "financial": {
+      "deltaLovelace": {
+        "owner": "45000000",
+        "finance": "0",
+        "supplier": "0",
+        "unauthorized": "0",
+        "account": "-45000000",
+        "settings": "0"
+      },
+      "feePayer": "owner",
+      "nftMint": {
+        "account": -1
+      }
+    }
+  }
 }

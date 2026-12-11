@@ -56,3 +56,33 @@ export function finishEvidence(dir, summary, report, { zip = true } = {}) {
   }
   console.log(`Evidence ZIP: ${dir}.zip`);
 }
+
+/** A successful child exit is insufficient when the audit files are missing. */
+export function verifyCaseEvidence(dir) {
+  const required = [
+    "run-info.json", "environment.json", "expected.json", "stdout.log", "stderr.log", "positive-controls.json",
+    "evidence-manifest.json", "result.json", "report.txt", "summary.json", "summary.txt",
+  ];
+  const files = new Map(filesIn(dir).map((path) => [relative(dir, path), path]));
+  const checksums = new Map();
+  const lines = readFileSync(join(dir, "SHA256SUMS"), "utf8").trim().split("\n");
+  for (const line of lines) {
+    const match = /^([a-f0-9]{64})  (.+)$/.exec(line);
+    if (!match || checksums.has(match[2])) throw new Error("Invalid case checksums");
+    checksums.set(match[2], match[1]);
+  }
+  const requiredSnapshots = JSON.parse(readFileSync(join(dir, "evidence-manifest.json"), "utf8")).snapshots;
+  for (const phase of ["before", "after"]) {
+    const entry = requiredSnapshots.find((snapshot) => snapshot.phase === phase && snapshot.status === "OK");
+    if (!entry?.file || !entry.state) throw new Error(`Missing ${phase} snapshot`);
+    required.push(entry.file, entry.state);
+  }
+  for (const name of required) {
+    if (!checksums.has(name)) throw new Error(`Missing evidence file: ${name}`);
+  }
+  for (const [name, expected] of checksums) {
+    if (!files.has(name) || hash(readFileSync(files.get(name))) !== expected) {
+      throw new Error(`Evidence checksum failed: ${name}`);
+    }
+  }
+}

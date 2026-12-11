@@ -25,6 +25,7 @@ const spec = {
       throw error;
     }
   },
+  controlScenario: { actor: "owner", operation: "PayAsOwner", amountLovelace: "2000000" },
   control: async ({ make, supplier }) => (await make("owner")).account.pay("owner", supplier, amount),
 };
 await withCaseEvidence("PP-13", (args) => runCase("PP-13", spec, args).catch(reportFailure));
