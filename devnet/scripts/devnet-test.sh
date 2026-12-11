@@ -190,7 +190,10 @@ INDEXER_URL="$API_URL" node integration.test.mjs
 for component in off-chain protocol; do
   if [ -f "../$component/Justfile" ]; then
     echo "Running $component integration tests against the devnet ..."
+    # Both suites fund wallets through the same faucet UTxO chain.
     INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+      VITEST_MIN_FORKS=1 VITEST_MAX_FORKS=1 \
+      VITEST_MIN_THREADS=1 VITEST_MAX_THREADS=1 \
       just -f "../$component/Justfile" test
   fi
 done

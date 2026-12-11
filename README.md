@@ -48,6 +48,34 @@ just build-off-chain
 just test-off-chain
 ```
 
+### AgileFi Settings and Account
+
+The off-chain package exports `AgileFiSettings` and `AgileFiAccount`.
+Both take the network, provider and payer wallet used by the existing Mesh
+bindings. Build the on-chain component first to bundle the AgileFi scripts.
+
+- `AgileFiSettings.launch` returns the Settings instance and an unsigned transaction.
+  The instance can fetch, propose, apply and close its Settings UTxO.
+- `AgileFiAccount.open` takes a launched Settings deployment and an initial
+  asset value. The returned instance can fetch, deposit, pay and close. For a
+  Finance payment, construct the instance with the same deployment and the
+  Finance payer wallet. ADA amounts and token quantities use `bigint`.
+- Use `await built.sign()` and `await built.submit()`, then wait for the
+  transaction to be indexed before constructing the next transaction. Retain
+  each instance's `deployment` object to re-derive its address and NFT.
+  The Owner's change address is fixed as the recovery address at account opening.
+
+The off-chain test suite builds and evaluates the full AgileFi lifecycle with
+Mesh's local Plutus evaluator. With `INDEXER_URL` and `YACI_ADMIN_URL` from the
+devnet, the same lifecycle also runs with signed submissions to Yaci, including
+closing Settings and recovering the old account before opening a new one.
+
+```bash
+just -f on-chain/Justfile build
+just -f off-chain/Justfile test
+CARDANO_INIT_REQUIRE_DEVNET=1 just test-integration
+```
+
 ## contracts-library (beta)
 
 The gift card is gated by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): while its `pause_protocol` flag is `true`, no gift card can be redeemed. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component, launching Settings before creating any gift card:
