@@ -1,3 +1,4 @@
+import { withCaseEvidence, intermediateEvidence } from "./evidence-case.mjs";
 import { waitUntil } from "../../dist/node.js";
 import { runCase, reportFailure } from "./common.mjs";
 import { findResults } from "./paths.mjs";
@@ -38,6 +39,8 @@ async function main(args) {
   if (!findResults("PP-12", "CONFIRMED", proposal.operation).length) {
     await runCase("PP-12-propose", proposal, args);
   }
+  if (process.exitCode) return;
+  await intermediateEvidence("after-propose");
   await runCase("PP-12-apply", application, args);
 }
-await main(process.argv.slice(2)).catch(reportFailure);
+await withCaseEvidence("PP-12", (args) => main(args).catch(reportFailure));

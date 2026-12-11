@@ -1,3 +1,4 @@
+import { withCaseEvidence } from "./evidence-case.mjs";
 import { runCase, reportFailure } from "./common.mjs";
 
 const spec = {
@@ -8,4 +9,4 @@ const spec = {
   settingsClosed: true,
   build: ({ account }) => account.close(),
 };
-await runCase("PP-15", spec).catch(reportFailure);
+await withCaseEvidence("PP-15", (args) => runCase("PP-15", spec, args).catch(reportFailure));

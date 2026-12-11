@@ -1,0 +1,58 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  rmSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
+
+const stamp = (iso) => iso.replaceAll("-", "").replaceAll(":", "").replace("T", "-").replace(".", "-");
+export const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+export function openEvidenceDirectory(output, cwd, label) {
+  const dir = output === undefined
+    ? mkdtempSync(join(tmpdir(), `${label}-${stamp(new Date().toISOString())}-`))
+    : resolve(cwd, output);
+  mkdirSync(dir, { recursive: true });
+  if (readdirSync(dir).length || existsSync(dir + ".zip")) {
+    throw new Error(`Evidence already exists: ${dir}. Use a new directory.`);
+  }
+  writeFileSync(join(dir, ".started"), "", { flag: "wx", mode: 0o600 });
+  return dir;
+}
+
+export function json(path, value) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(value, (_, data) => typeof data === "bigint" ? data.toString() : data, 2) + "\n", { flag: "wx" });
+}
+
+export function filesIn(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isSymbolicLink()) throw new Error("Symbolic links are not supported in the evidence tree");
+    if (entry.isDirectory()) return filesIn(path);
+    return entry.isFile() ? [path] : [];
+  }).sort();
+}
+
+export function finishEvidence(dir, summary, report, { zip = true } = {}) {
+  json(join(dir, "summary.json"), summary);
+  writeFileSync(join(dir, "summary.txt"), report + "\n", { flag: "wx" });
+  const files = filesIn(dir).filter((path) => basename(path) !== ".started");
+  const sums = files.map((path) => `${hash(readFileSync(path))}  ${relative(dir, path)}`);
+  writeFileSync(join(dir, "SHA256SUMS"), sums.join("\n") + "\n", { flag: "wx" });
+  console.log(`Evidence directory: ${dir}`);
+  if (!zip) return;
+
+  const staging = mkdtempSync(join(dirname(dir), ".evidence-zip-"));
+  try {
+    const temporary = join(staging, "evidence.zip");
+    execFileSync("zip", ["-q", "-r", temporary, ".", "-x", "*/.started", ".started"], { cwd: dir });
+    linkSync(temporary, dir + ".zip");
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+  console.log(`Evidence ZIP: ${dir}.zip`);
+}

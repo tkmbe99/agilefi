@@ -52,3 +52,7 @@ koios.env
 /frontend/coverage/
 /frontend/*.tsbuildinfo
 /on-chain/plutus.json
+
+# AgileFi local runtime deployment files
+/off-chain/deployment-preprod.json
+/off-chain/settings-preprod.json

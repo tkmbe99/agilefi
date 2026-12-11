@@ -1,3 +1,4 @@
+import { assertCaseRunning, withCaseEvidence } from "./evidence-case.mjs";
 import { resolve } from "node:path";
 import { deploymentPath, instanceId, recordsRoot, findResults, unresolvedSubmit, invocationDirectory } from "./paths.mjs";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import {
 import { deserializeAddress, serializeData } from "@meshsdk/core";
 import { encodeAgileFiPolicy } from "../../dist/agilefi.js";
 import {
-  createWalletFromEnv, loadAgileFiDeployment, loadEnv, waitForTx,
+  agileFiAddress, createAgileFiWallet, loadAgileFiDeployment, loadAgileFiEnv, waitForTx,
 } from "../../dist/node.js";
 
 const usage = "Usage: node tests/preprod/pp-06-finance-payment.mjs [--submit | --recover <record.json>]";
@@ -59,11 +60,11 @@ async function main(args) {
     assert.equal(record.instanceId, instanceId);
     assert.ok(["PENDING", "SUBMITTED", "TIMEOUT"].includes(record.status), "Record is not awaiting confirmation");
     assert.match(record.transaction?.id ?? "", /^[a-f0-9]{64}$/);
-    const config = loadEnv();
-    if (!config.ok) throw new Error("Load read_datas first");
+    const config = loadAgileFiEnv("finance");
+    if (!config.ok) throw new Error(`Missing configuration: ${config.missing.join(", ")}`);
     assert.equal(config.env.network, "preprod");
     assert.equal(config.env.provider.kind, "koios");
-    const { wallet, provider } = await createWalletFromEnv(config.env);
+    const { wallet, provider } = await createAgileFiWallet("finance", config.env);
     const { account } = loadAgileFiDeployment(deploymentPath, { wallet, provider, network: "preprod" });
     assert.equal(account.ref.unit, record.transaction.accountNft);
     await waitForTx(provider, record.transaction.id, account.ref.address);
@@ -86,20 +87,17 @@ async function main(args) {
   let stage = "configuration";
   let result;
   try {
-    const config = loadEnv();
-    const mnemonic = process.env.MNEMONIC_FINANCE?.trim();
-    assert.ok(mnemonic, "Load MNEMONIC_FINANCE with read_datas first");
+    const config = loadAgileFiEnv("finance");
     if (!config.ok) throw new Error(`Missing configuration: ${config.missing.join(", ")}`);
     assert.equal(config.env.network, "preprod", "PP-06 requires Preprod");
     assert.equal(config.env.provider.kind, "koios", "PP-06 requires Koios");
 
-    const finance = process.env.FINANCE_ADDRESS;
-    const supplier = process.env.SUPPLIER_ADDRESS;
-    assert.ok(finance && supplier, "Load read_datas first");
+    const finance = agileFiAddress("finance", config.env.network);
+    const supplier = agileFiAddress("supplier", config.env.network);
     const financeKeyHash = deserializeAddress(finance).pubKeyHash;
     assert.ok(financeKeyHash, "DEV-B must have a payment key address");
 
-    const { wallet, provider } = await createWalletFromEnv({ ...config.env, mnemonic: mnemonic.split(/\s+/) });
+    const { wallet, provider } = await createAgileFiWallet("finance", config.env);
     const signer = await wallet.getChangeAddress();
     assert.equal(deserializeAddress(signer).pubKeyHash, financeKeyHash, "The signer must be DEV-B");
 
@@ -141,7 +139,9 @@ async function main(args) {
     }
 
     stage = "sign";
+    assertCaseRunning();
     await built.sign();
+    assertCaseRunning();
     updateTransactionRecord(path, "PENDING", { transaction, stage: "before-submit" });
     stage = "submit";
     console.log(`PP-06 SUBMITTING — TxID ${built.txHash}`);
@@ -171,7 +171,7 @@ async function main(args) {
   }
 }
 
-main(process.argv.slice(2)).catch((error) => {
+await withCaseEvidence("PP-06", (args) => main(args).catch((error) => {
   console.error(error instanceof Error ? error.message : "PP-06 failed");
   process.exitCode = 1;
-});
+}));

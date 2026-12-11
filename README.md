@@ -98,7 +98,8 @@ CARDANO_INIT_REQUIRE_DEVNET=1 just test-integration
 ## AgileFi on Preprod
 
 The [manual Preprod test guide](off-chain/tests/preprod/README.md) describes the
-15 cases, runner options, transaction evidence, and recovery commands.
+15 cases, runner options, transaction evidence, and recovery commands. It also lists the
+`AGILEFI_` environment settings and the read-only wallet snapshot command.
 
 ## contracts-library (beta)
 

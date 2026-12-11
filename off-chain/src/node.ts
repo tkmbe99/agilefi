@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { config as loadDotenv } from "dotenv";
 import {
   BlockfrostProvider,
+  deserializeAddress,
   customNetwork,
   MeshWallet,
   type NetworkInput,
@@ -54,27 +55,14 @@ export type EnvResult =
   | { ok: true; env: GiftCardEnv }
   | { ok: false; missing: string[] };
 
-/**
- * Load configuration from the environment. Reads the given dotenv files (the
- * shared `../.env` for CARDANO_NETWORK + the infrastructure connection details,
- * and the gitignored `.env.local` for secrets) without overriding anything
- * already set in `process.env`.
- *
- * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
- * Connecting to Koios (no local devnet, CARDANO_PROVIDER=koios): requires MNEMONIC.
- * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
- * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
- * default preview).
- */
-export function loadEnv(
+function readChainEnv(
   envFiles = ["../.env", ".env.local", ".env"],
-): EnvResult {
+) {
   for (const path of envFiles) {
     if (existsSync(path)) loadDotenv({ path, override: false });
   }
 
   const network = (process.env.CARDANO_NETWORK ?? "preview") as Network;
-  const mnemonicRaw = process.env.MNEMONIC ?? "";
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 
   const missing: string[] = [];
@@ -100,19 +88,69 @@ export function loadEnv(
     };
   }
 
-  // A signing wallet is needed in both modes.
-  if (!mnemonicRaw.trim()) missing.push("MNEMONIC");
-  if (missing.length > 0) return { ok: false, missing };
+  return { network, networkId: NETWORK_IDS[network], provider, missing };
+}
 
-  return {
-    ok: true,
-    env: {
-      network,
-      networkId: NETWORK_IDS[network],
-      provider,
-      mnemonic: mnemonicRaw.trim().split(/\s+/),
-    },
+export type ChainEnv = Omit<GiftCardEnv, "mnemonic">;
+
+/** Read provider configuration without requiring credentials for a signing wallet. */
+export function loadChainEnv(envFiles?: string[]): { ok: true; env: ChainEnv } | { ok: false; missing: string[] } {
+  const { missing, ...env } = readChainEnv(envFiles);
+  return missing.length ? { ok: false, missing } : { ok: true, env };
+}
+
+function loadSigningEnv(variable: string, envFiles?: string[]): EnvResult {
+  const { missing, ...env } = readChainEnv(envFiles);
+  const mnemonic = process.env[variable]?.trim();
+  if (!mnemonic) return { ok: false, missing: [...missing, variable] };
+  if (missing.length) return { ok: false, missing };
+  return { ok: true, env: { ...env, mnemonic: mnemonic.split(/\s+/) } };
+}
+
+/** Signing configuration for the GiftCard CLI and its integration tests. */
+export function loadEnv(envFiles?: string[]): EnvResult {
+  return loadSigningEnv("MNEMONIC", envFiles);
+}
+
+export type AgileFiSigner = "owner" | "finance" | "unauthorized";
+export type AgileFiRole = AgileFiSigner | "supplier";
+
+export function loadAgileFiEnv(role: AgileFiSigner = "owner", envFiles?: string[]): EnvResult {
+  return loadSigningEnv(`AGILEFI_MNEMONIC_${role.toUpperCase()}`, envFiles);
+}
+
+export function agileFiAddress(role: AgileFiRole, network: Network): string {
+  const variable = `AGILEFI_${role.toUpperCase()}_ADDRESS`;
+  const address = process.env[variable]?.trim();
+  if (!address) throw new Error(`Missing configuration: ${variable}`);
+  const prefix = network === "mainnet" ? /^addr1/ : /^addr_test1/;
+  try {
+    if (prefix.test(address) && deserializeAddress(address).pubKeyHash) return address;
+  } catch {
+    // Report the variable name without exposing the rejected value.
+  }
+  throw new Error(`${variable} must be a ${network} payment key address`);
+}
+
+export function agileFiAddresses(network: Network) {
+  const addresses = {
+    owner: agileFiAddress("owner", network),
+    finance: agileFiAddress("finance", network),
+    supplier: agileFiAddress("supplier", network),
+    unauthorized: agileFiAddress("unauthorized", network),
   };
+  const keys = Object.values(addresses).map((address) => deserializeAddress(address).pubKeyHash);
+  if (new Set(keys).size !== keys.length) throw new Error("AgileFi roles must have distinct payment keys");
+  return addresses;
+}
+
+export async function createAgileFiWallet(role: AgileFiSigner, env: GiftCardEnv) {
+  const expected = agileFiAddress(role, env.network);
+  const result = await createWalletFromEnv(env);
+  if (await result.wallet.getChangeAddress() !== expected) {
+    throw new Error(`Signer address does not match AGILEFI_${role.toUpperCase()}_ADDRESS`);
+  }
+  return result;
 }
 
 /** Construct the chain provider described by the resolved environment. */

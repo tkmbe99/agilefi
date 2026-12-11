@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { deserializeAddress, serializeData } from "@meshsdk/core";
 import { encodeAgileFiPolicy } from "../dist/agilefi.js";
-import { loadEnv, createWalletFromEnv, loadAgileFiDeployment } from "../dist/node.js";
+import { agileFiAddress, loadAgileFiEnv, createAgileFiWallet, loadAgileFiDeployment } from "../dist/node.js";
 
 const usage = "Usage: node tools/verify-agilefi-state.mjs [balance-lovelace finance-spent-lovelace]";
 
@@ -18,19 +18,18 @@ async function main(args) {
     return;
   }
   assert.ok(args.length === 0 || (args.length === 2 && args.every((value) => /^\d+$/.test(value))), usage);
-  const config = loadEnv();
+  const config = loadAgileFiEnv();
   if (!config.ok) throw new Error(`Missing configuration: ${config.missing.join(", ")}`);
   assert.equal(config.env.network, "preprod");
   assert.equal(config.env.provider.kind, "koios");
 
-  const finance = process.env.FINANCE_ADDRESS;
-  const supplier = process.env.SUPPLIER_ADDRESS;
-  assert.ok(finance && supplier, "Load read_datas first");
+  const finance = agileFiAddress("finance", config.env.network);
+  const supplier = agileFiAddress("supplier", config.env.network);
   const financeKeyHash = deserializeAddress(finance).pubKeyHash;
   assert.ok(financeKeyHash, "DEV-B must have a payment key address");
   const budget = 30_000_000n;
 
-  const { wallet, provider } = await createWalletFromEnv(config.env);
+  const { wallet, provider } = await createAgileFiWallet("owner", config.env);
   const ownerAddress = await wallet.getChangeAddress();
   const ownerKeyHash = deserializeAddress(ownerAddress).pubKeyHash;
   const { settings, account } = loadAgileFiDeployment("deployment-preprod.json", {

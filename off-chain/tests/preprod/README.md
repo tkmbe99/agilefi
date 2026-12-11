@@ -13,15 +13,59 @@ source tools/read_datas < ~/AGIL_Datas
 Keep `~/AGIL_Datas` outside the repository. Its four values are, in order, the
 DEV-A Owner, DEV-B Finance, and DEV-C Unauthorized recovery phrases, followed
 by the DEV-D Supplier address. Blank lines and lines starting with `#` are
-ignored. The loader exports `MNEMONIC_OWNER`, `MNEMONIC_FINANCE`,
-`MNEMONIC_UNAUTHORIZED`, the role addresses, and the Owner alias `MNEMONIC`
-used by the deployment CLI. It selects Preprod and Koios.
+ignored. The loader derives and exports the three signing addresses, exports
+the supplied address for DEV-D, and selects Preprod and Koios.
 
-`AGILEFI_INSTANCE_ID` defaults to `AGILEFI001`. That instance uses the existing
+### Environment variables
+
+| Variable | Purpose | Required for | Sensitive |
+| --- | --- | --- | --- |
+| `AGILEFI_OWNER_ADDRESS` | DEV-A Owner payment address | Owner signing, full suite, wallet snapshot | No |
+| `AGILEFI_FINANCE_ADDRESS` | DEV-B Finance payment address | Finance signing, initial policy, full suite, wallet snapshot | No |
+| `AGILEFI_SUPPLIER_ADDRESS` | DEV-D Supplier payment address | Initial policy, payment tests, full suite, wallet snapshot | No |
+| `AGILEFI_UNAUTHORIZED_ADDRESS` | DEV-C Unauthorized payment address | Later lifecycle cases, full suite, wallet snapshot | No |
+| `AGILEFI_MNEMONIC_OWNER` | DEV-A signing phrase | Owner operations and deployment CLI | Yes |
+| `AGILEFI_MNEMONIC_FINANCE` | DEV-B signing phrase | Finance operations and positive controls | Yes |
+| `AGILEFI_MNEMONIC_UNAUTHORIZED` | DEV-C signing phrase | Unauthorized payment test | Yes |
+| `AGILEFI_INSTANCE_ID` | Selects the deployment and evidence files | Optional, defaults to `AGILEFI001` | No |
+| `AGILEFI_OFF_CHAIN_DIR` | Overrides the off-chain directory used by `read_datas` | Optional | No |
+| `CARDANO_NETWORK`, `CARDANO_PROVIDER` | Shared network and provider selectors | Set to `preprod` and `koios` for these tests | No |
+| `INDEXER_URL`, `YACI_ADMIN_URL` | Shared local-devnet endpoints | Local devnet only. Keep `INDEXER_URL` empty for Preprod. | No |
+| `KOIOS_API_TOKEN`, `KOIOS_ENV_FILE` | Optional Koios token and token-file override | As required by the provider | Token and file contents |
+| `DEMETER_API_KEY` | Shared Demeter API key | Demeter only | Yes |
+
+AgileFi signing checks the derived address against the configured role address.
+The GiftCard CLI continues to use its own `MNEMONIC` setting.
+
+For read-only wallet evidence, build the off-chain code, configure the four public
+addresses and provider, and run the snapshot tool from the repository root:
+
+```bash
+node off-chain/tools/wallet-snapshot.mjs
+```
+
+The tool requires no mnemonic. It measures the configured addresses only, with
+complete UTxO references, exact values, native assets and timestamps. Its exit
+code is nonzero if any address query fails. The tool prints the absolute path of
+the JSON file. The default path is `/tmp/agilefi-wallets-YYYYMMDD-HHMMSS-mmmZ.json`,
+using the UTC `startedAt` from the snapshot. Files have mode `0644` and existing
+paths are rejected.
+
+Use `--output-dir` to collect multiple timestamped snapshots in one directory.
+Use `--output` for the exact filenames expected by a test case. The options
+are mutually exclusive and accept absolute paths or paths relative to the current
+working directory. The tool creates missing parent directories.
+
+```bash
+node off-chain/tools/wallet-snapshot.mjs --output-dir /tmp/AGILEFI001/wallet
+node off-chain/tools/wallet-snapshot.mjs --output "$case_dir/before/wallets.json"
+node off-chain/tools/wallet-snapshot.mjs --output "$case_dir/after/wallets.json"
+```
+
+`AGILEFI_INSTANCE_ID` defaults to `AGILEFI001`. Its local CLI files are
 `settings-preprod.json` and `deployment-preprod.json` in `off-chain/`.
-For a new instance, use an unused ID such as `AGILEFI002`. Its local CLI files
-are `AGILEFI002-settings-preprod.json` and `AGILEFI002-deployment-preprod.json`.
-Existing deployment archive filenames are unchanged. Test amounts are fixed
+Additional IDs such as `AGILEFI002` use ID-qualified filenames.
+Test amounts are fixed
 to the small Preprod scenario. All amounts below are in tADA.
 
 | ID | Script | Expected result |
@@ -71,8 +115,8 @@ node tests/preprod/run-all.mjs --from PP-08 --to PP-08
 # Continue the current instance through the last non-closing case.
 node tests/preprod/run-all.mjs --from PP-08 --to PP-13 --submit
 
-# Run all cases on a fresh instance, including both closures.
-AGILEFI_INSTANCE_ID=AGILEFI002 node tests/preprod/run-all.mjs --submit --allow-close
+# Run all cases for the definitive instance after archiving the preliminary run.
+AGILEFI_INSTANCE_ID=AGILEFI001 node tests/preprod/run-all.mjs --submit --allow-close
 ```
 
 PP-14 closes Settings. PP-15 closes Account and recovers its funds. Both
@@ -81,7 +125,81 @@ unexpected result. In default mode, the runner stops advancing after the
 first simulated state-changing case and reports later selected cases as
 SKIPPED. A successful simulation leaves the live state unchanged.
 
+## Evidence output
+
+All individual cases and `run-all.mjs` accept `--output-dir DIRECTORY`.
+Configure the four public wallet addresses before running a case.
+Install the `zip` command to create archives. Individual cases with
+`--no-zip` do not require it. An explicit path is resolved from the shell's current directory.
+With no path, the tool creates a unique, UTC-stamped temporary directory.
+
+```bash
+# Capture one case. Add --submit when you are ready to broadcast.
+node tests/preprod/pp-10-owner-deposit.mjs --output-dir /tmp/AGILEFI001/PP-10
+
+# Run the definitive instance after the preliminary archive has been backed up.
+AGILEFI_INSTANCE_ID=AGILEFI001 node tests/preprod/run-all.mjs --output-dir /tmp/AGILEFI001 --submit --allow-close
+```
+
+The output directory must be empty or new and outside the permanent archive.
+Do not reuse the same directory after a failure or recovery. Run recovery
+against the original operation record and pass a new evidence directory. The
+runner creates one subdirectory per executed case and stops on failure. Keep
+dry-run and submit evidence in distinct directories.
+
+Each case saves wallet snapshots, Account and Settings state, its expected
+results, changed operational JSON, any linked dry-run, positive controls,
+indexed blockchain confirmation evidence when applicable, and redacted stdout
+and stderr. PP-12 captures an intermediate snapshot between Propose and Apply
+when executing both in one invocation. The manifest identifies every capture by
+phase and relative path. Positive controls and rejected evaluations are built
+locally without signing or submission. The CLI does not re-run a previous
+dry-run solely to populate the evidence folder.
+
+Each execution writes `summary.json`, `summary.txt` and `SHA256SUMS` and
+prints the absolute evidence directory. An individual case creates a sibling
+ZIP by default. Add `--no-zip` to keep the case evidence as files only.
+The runner passes `--no-zip` to each case and creates one sibling ZIP of the
+entire run, including partial evidence on failure. Case folders also include
+`evidence-manifest.json`, `result.json` and `report.txt`. A full-range runner
+copies the operational JSON tree to
+`agilefi-records/preprod/<instance>/` within the evidence directory, including
+hidden migration backups. Operational records stay in their original location.
+Known configured secrets are removed from logs. Operational files that contain
+credential fields or match configured secrets are excluded and fail the
+evidence capture. No environment files are copied.
+
+Failures and controlled interruptions retain partial evidence. An interruption
+stops the runner before the next case. An operation already in progress can
+still finish. Use the confirmed or pending records to determine the chain state
+before resuming. Hard termination or power loss can prevent ZIP finalization.
+
+### Review PP-01 before submitting the lifecycle
+
+Use the individual case for the preliminary dry-run. Omit `--submit` and
+`--no-zip` so the case stays local and generates a reviewable ZIP.
+
+```bash
+node tests/preprod/pp-01-create-settings.mjs --output-dir /tmp/AGILEFI001/PP-01-dry
+(cd /tmp/AGILEFI001/PP-01-dry && sha256sum -c SHA256SUMS)
+unzip -t /tmp/AGILEFI001/PP-01-dry.zip
+```
+
+Review its manifest, snapshots, changed records and logs. Preserve the
+preliminary ZIP and the corresponding operational records separately before
+starting the definitive lifecycle. Wait for review approval and use a new,
+empty evidence directory for the full run.
+
 ## Evidence and recovery
+
+Preserve the closed preliminary `AGILEFI001` in the private repository before the
+definitive run. Copy the complete instance directory, including hidden migration
+backups, and both local deployment JSON files. Verify byte equality between the
+sources and the private copy, then commit and push the backup to the private
+origin before moving the old records out of the active paths. Keep all original
+filenames and record contents. The public `agilefi-records/` directory remains
+available for separately reviewed definitive evidence.
+
 
 Transaction evidence is under
 `agilefi-records/preprod/<instance>/transactions/` or

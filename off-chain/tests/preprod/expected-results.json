@@ -1,0 +1,17 @@
+{
+  "PP-01": {"operation":"SettingsLaunch","confirmedTransactions":1,"balanceLovelace":null,"financeSpentLovelace":null,"settingsPresent":true},
+  "PP-02": {"operation":"OpenAccount","confirmedTransactions":1,"balanceLovelace":"100000000","financeSpentLovelace":"0","settingsPresent":true},
+  "PP-03": {"operation":"VerifyDeployment","confirmedTransactions":0,"balanceLovelace":"100000000","financeSpentLovelace":"0","settingsPresent":true},
+  "PP-04": {"operation":"PayAsFinance","amountLovelace":"10000000","confirmedTransactions":1,"balanceLovelace":"90000000","financeSpentLovelace":"10000000","settingsPresent":true},
+  "PP-05": {"operation":"PayAsFinance","amountLovelace":"50000000","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"90000000","financeSpentLovelace":"10000000","settingsPresent":true},
+  "PP-06": {"operation":"PayAsFinance","amountLovelace":"15000000","confirmedTransactions":1,"balanceLovelace":"75000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-07": {"operation":"PayAsFinance","amountLovelace":"6000000","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"75000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-08": {"operation":"PayAsOwner","amountLovelace":"50000000","confirmedTransactions":1,"balanceLovelace":"25000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-09": {"operation":"PayAsFinance","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"25000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-10": {"operation":"Deposit","amountLovelace":"20000000","confirmedTransactions":1,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-11": {"operation":"SettingsPropose","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-12": {"operation":"RevokeFinance","confirmedTransactions":2,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-13": {"operation":"PayAsFinance","rejectionStage":"script-evaluation","confirmedTransactions":0,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":true},
+  "PP-14": {"operation":"SettingsClose","confirmedTransactions":1,"balanceLovelace":"45000000","financeSpentLovelace":"25000000","settingsPresent":false},
+  "PP-15": {"operation":"CloseAccount","confirmedTransactions":1,"balanceLovelace":null,"financeSpentLovelace":null,"settingsPresent":false}
+}

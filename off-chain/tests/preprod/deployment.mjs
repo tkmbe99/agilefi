@@ -1,3 +1,4 @@
+import { agileFiAddress, loadChainEnv } from "../../dist/node.js";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,16 +21,23 @@ export function runDeployment(testId, args = process.argv.slice(2)) {
     return;
   }
 
+  if (testId === "PP-01" && !recover && findResults("PP-15", "CONFIRMED", "CloseAccount").length) {
+    console.error(`Instance ${instanceId} is closed. Preserve the existing records in the private repository before starting a fresh lifecycle.`);
+    process.exitCode = 1;
+    return;
+  }
+
   let command;
   if (testId === "PP-01") {
-    const { FINANCE_ADDRESS, SUPPLIER_ADDRESS } = process.env;
-    if (!recover && (!FINANCE_ADDRESS || !SUPPLIER_ADDRESS)) {
-      console.error("Load FINANCE_ADDRESS and SUPPLIER_ADDRESS with read_datas.");
-      process.exitCode = 1;
-      return;
+    if (recover) {
+      command = ["resume-settings", settingsPath];
+    } else {
+      const config = loadChainEnv();
+      if (!config.ok) throw new Error(`Missing configuration: ${config.missing.join(", ")}`);
+      const finance = agileFiAddress("finance", config.env.network);
+      const supplier = agileFiAddress("supplier", config.env.network);
+      command = ["settings", settingsPath, finance, "30000000", supplier];
     }
-    command = recover ? ["resume-settings", settingsPath]
-      : ["settings", settingsPath, FINANCE_ADDRESS, "30000000", SUPPLIER_ADDRESS];
   } else if (testId === "PP-02") {
     command = recover ? ["resume-account", deploymentPath]
       : ["account", settingsPath, deploymentPath, "100000000"];

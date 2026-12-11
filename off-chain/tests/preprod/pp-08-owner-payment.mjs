@@ -1,3 +1,4 @@
+import { withCaseEvidence } from "./evidence-case.mjs";
 import { runCase, reportFailure } from "./common.mjs";
 
 const amount = 50_000_000n;
@@ -9,4 +10,4 @@ const spec = {
   previous: ["PP-07", "REJECTED"],
   build: ({ account, supplier }) => account.pay("owner", supplier, amount),
 };
-await runCase("PP-08", spec).catch(reportFailure);
+await withCaseEvidence("PP-08", (args) => runCase("PP-08", spec, args).catch(reportFailure));

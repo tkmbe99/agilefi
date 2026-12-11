@@ -6,7 +6,7 @@ import {
   loadAgileFiDeployment, loadAgileFiSettingsDeployment,
   saveAgileFiDeployment, saveAgileFiSettingsDeployment,
 } from "./agilefi-deployment.js";
-import { createWalletFromEnv, loadEnv, waitForTx } from "./node.js";
+import { createAgileFiWallet, loadAgileFiEnv, waitForTx } from "./node.js";
 import type { SettingsInput } from "./settings.js";
 
 const usage = `Usage:
@@ -16,7 +16,7 @@ const usage = `Usage:
   resume-settings <settings.json>
   resume-account <deployment.json>
 
-Requires CARDANO_NETWORK=preprod, CARDANO_PROVIDER=koios and the Owner wallet MNEMONIC.
+Requires CARDANO_NETWORK=preprod, CARDANO_PROVIDER=koios and the AGILEFI_MNEMONIC_OWNER and AGILEFI_OWNER_ADDRESS.
 Creation commands submit to Preprod. Resume commands verify an existing pending
 record and finalize it after confirmation without submitting any transaction.`;
 
@@ -60,12 +60,12 @@ async function main(args: string[]) {
     : ["verify", "resume-settings", "resume-account"].includes(command) && values.length === 0;
   if (!path || !arityOk) throw new Error(usage);
 
-  const config = loadEnv();
+  const config = loadAgileFiEnv();
   if (!config.ok) throw new Error(`Missing configuration: ${config.missing.join(", ")}`);
   if (config.env.network !== "preprod" || config.env.provider.kind !== "koios") {
     throw new Error("This command requires Preprod via Koios and no local INDEXER_URL");
   }
-  const { wallet, provider } = await createWalletFromEnv(config.env);
+  const { wallet, provider } = await createAgileFiWallet("owner", config.env);
   const input = { wallet, provider, network: "preprod" } as const;
   const requireConfirmed = async (built: BuiltTx, address: string) => {
     await built.sign();

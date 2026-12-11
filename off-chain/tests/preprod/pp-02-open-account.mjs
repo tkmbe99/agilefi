@@ -1,3 +1,4 @@
+import { withCaseEvidence } from "./evidence-case.mjs";
 import { runDeployment } from "./deployment.mjs";
 
-runDeployment("PP-02");
+await withCaseEvidence("PP-02", (args) => runDeployment("PP-02", args));

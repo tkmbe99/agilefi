@@ -1,8 +1,9 @@
+import { withCaseEvidence, positiveControl } from "./evidence-case.mjs";
 import { deploymentPath, instanceId, recordsRoot, findResults } from "./paths.mjs";
 import assert from "node:assert/strict";
 import { deserializeAddress, serializeData, TxBuildError } from "@meshsdk/core";
 import { encodeAgileFiPolicy } from "../../dist/agilefi.js";
-import { createWalletFromEnv, loadAgileFiDeployment, loadEnv } from "../../dist/node.js";
+import { agileFiAddress, createAgileFiWallet, loadAgileFiDeployment, loadAgileFiEnv } from "../../dist/node.js";
 import {
   createTransactionRecord, updateTransactionRecord,
 } from "../../tools/transaction-archive.mjs";
@@ -34,19 +35,15 @@ async function main(submit) {
   console.log(`PP-07 record: ${path}`);
   let stage = "configuration";
   try {
-    const config = loadEnv();
-    if (!config.ok) throw new Error("Load read_datas first");
+    const config = loadAgileFiEnv("finance");
+    if (!config.ok) throw new Error(`Missing configuration: ${config.missing.join(", ")}`);
     assert.equal(config.env.network, "preprod", "PP-07 requires Preprod");
     assert.equal(config.env.provider.kind, "koios", "PP-07 requires Koios");
-    const mnemonic = process.env.MNEMONIC_FINANCE?.trim();
-    const finance = process.env.FINANCE_ADDRESS;
-    const supplier = process.env.SUPPLIER_ADDRESS;
-    assert.ok(mnemonic && finance && supplier, "Load read_datas first");
+    const finance = agileFiAddress("finance", config.env.network);
+    const supplier = agileFiAddress("supplier", config.env.network);
     const financeKeyHash = deserializeAddress(finance).pubKeyHash;
     assert.ok(financeKeyHash, "Missing Finance payment key");
-    const { wallet, provider } = await createWalletFromEnv({
-      ...config.env, mnemonic: mnemonic.split(/\s+/),
-    });
+    const { wallet, provider } = await createAgileFiWallet("finance", config.env);
     assert.equal(deserializeAddress(await wallet.getChangeAddress()).pubKeyHash, financeKeyHash, "Expected DEV-B");
     const { account, settings } = loadAgileFiDeployment(deploymentPath, {
       wallet, provider, network: "preprod",
@@ -67,7 +64,7 @@ async function main(submit) {
 
     // The control uses the same signer, supplier and contract state with an allowed amount.
     stage = "control-build";
-    await account.pay("finance", supplier, 2_000_000n);
+    positiveControl(await account.pay("finance", supplier, 2_000_000n));
 
     stage = "budget-test-build";
     let failure;
@@ -101,20 +98,21 @@ async function main(submit) {
   }
 }
 
-const args = process.argv.slice(2);
-const submit = args.length === 1 && args[0] === "--submit";
-if (args.length === 1 && args[0] === "--help") {
-  console.log("Usage: node tests/preprod/pp-07-cumulative-limit.mjs [--submit]");
-} else if (args.length && !submit) {
-  console.error("Usage: node tests/preprod/pp-07-cumulative-limit.mjs");
-  process.exitCode = 2;
-} else {
-  main(submit).catch((error) => {
-    // Provider errors can contain credentials. Report only controlled text or SDK error codes.
-    const message = TxBuildError.is(error) ? error.code
-      : error?.code === "ERR_ASSERTION" ? "Unexpected precondition or on-chain state"
-      : "Review the stage in the operation record and check the local configuration";
-    console.error(`PP-07 NOT VERIFIED — ${message}.`);
-    process.exitCode = 1;
-  });
-}
+await withCaseEvidence("PP-07", async (args) => {
+  const submit = args.length === 1 && args[0] === "--submit";
+  if (args.length === 1 && args[0] === "--help") {
+    console.log("Usage: node tests/preprod/pp-07-cumulative-limit.mjs [--submit]");
+  } else if (args.length && !submit) {
+    console.error("Usage: node tests/preprod/pp-07-cumulative-limit.mjs");
+    process.exitCode = 2;
+  } else {
+    await main(submit).catch((error) => {
+      // Provider errors can contain credentials. Report only controlled text or SDK error codes.
+      const message = TxBuildError.is(error) ? error.code
+        : error?.code === "ERR_ASSERTION" ? "Unexpected precondition or on-chain state"
+        : "Review the stage in the operation record and check the local configuration";
+      console.error(`PP-07 NOT VERIFIED — ${message}.`);
+      process.exitCode = 1;
+    });
+  }
+});

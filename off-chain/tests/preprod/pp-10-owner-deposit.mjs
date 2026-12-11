@@ -1,3 +1,4 @@
+import { withCaseEvidence } from "./evidence-case.mjs";
 import { runCase, reportFailure } from "./common.mjs";
 
 const amount = 20_000_000n;
@@ -9,4 +10,4 @@ const spec = {
   previous: ["PP-09", "REJECTED"],
   build: ({ account }) => account.deposit({ lovelace: amount }),
 };
-await runCase("PP-10", spec).catch(reportFailure);
+await withCaseEvidence("PP-10", (args) => runCase("PP-10", spec, args).catch(reportFailure));

@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
+import { assertCaseRunning, positiveControl } from "./evidence-case.mjs";
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { deserializeAddress, serializeData, TxBuildError } from "@meshsdk/core";
 import { encodeAgileFiPolicy } from "../../dist/agilefi.js";
-import { createWalletFromEnv, loadAgileFiDeployment, loadEnv, waitForTx } from "../../dist/node.js";
+import { agileFiAddresses, createAgileFiWallet, loadAgileFiDeployment, loadAgileFiEnv, waitForTx } from "../../dist/node.js";
 import { createTransactionRecord, readTransactionRecord, updateTransactionRecord } from "../../tools/transaction-archive.mjs";
 
 import { deploymentPath, findResults, instanceId, invocationDirectory, network, recordsRoot, unresolvedSubmit } from "./paths.mjs";
 const budget = 30_000_000n;
 const roles = {
-  owner: { wallet: "DEV-A", role: "Owner", mnemonic: "MNEMONIC_OWNER" },
-  finance: { wallet: "DEV-B", role: "Finance", mnemonic: "MNEMONIC_FINANCE" },
-  unauthorized: { wallet: "DEV-C", role: "Unauthorized", mnemonic: "MNEMONIC_UNAUTHORIZED" },
+  owner: { wallet: "DEV-A", role: "Owner" },
+  finance: { wallet: "DEV-B", role: "Finance" },
+  unauthorized: { wallet: "DEV-C", role: "Unauthorized" },
 };
 
 function requirePrevious([testId, status, operation]) {
@@ -51,28 +52,21 @@ async function absent(contract, provider) {
 }
 
 async function context(actorName) {
-  const config = loadEnv();
-  if (!config.ok) throw new Error("Load read_datas first");
+  const config = loadAgileFiEnv(actorName);
+  if (!config.ok) throw new Error(`Missing configuration: ${config.missing.join(", ")}`);
   assert.equal(config.env.network, network, "Expected Preprod");
   assert.equal(config.env.provider.kind, "koios", "Expected Koios");
-  const supplier = process.env.SUPPLIER_ADDRESS;
-  const finance = process.env.FINANCE_ADDRESS;
-  const unauthorized = process.env.UNAUTHORIZED_ADDRESS;
-  assert.ok(supplier && finance && unauthorized, "Load all role addresses with read_datas");
+  const { supplier, finance } = agileFiAddresses(network);
   const financeKey = deserializeAddress(finance).pubKeyHash;
-  const unauthorizedKey = deserializeAddress(unauthorized).pubKeyHash;
-  assert.ok(financeKey && unauthorizedKey);
   const make = async (role) => {
-    const mnemonic = process.env[roles[role].mnemonic]?.trim();
-    assert.ok(mnemonic, `Missing ${roles[role].mnemonic}`);
-    const { wallet, provider } = await createWalletFromEnv({ ...config.env, mnemonic: mnemonic.split(/\s+/) });
+    const roleConfig = role === actorName ? config : loadAgileFiEnv(role);
+    if (!roleConfig.ok) throw new Error(`Missing configuration: ${roleConfig.missing.join(", ")}`);
+    const { wallet, provider } = await createAgileFiWallet(role, roleConfig.env);
     const input = { network, wallet, provider };
     const { account, settings } = loadAgileFiDeployment(deploymentPath, input);
     const signer = await wallet.getChangeAddress();
     const signerKey = deserializeAddress(signer).pubKeyHash;
-    const expectedKey = role === "owner" ? account.deployment.ownerKeyHash
-      : role === "finance" ? financeKey : unauthorizedKey;
-    assert.equal(signerKey, expectedKey, `Unexpected ${role} signing key`);
+    if (role === "owner") assert.equal(signerKey, account.deployment.ownerKeyHash, "Unexpected Account owner key");
     assert.equal(settings.deployment.ownerKeyHash, account.deployment.ownerKeyHash, "Owner mismatch");
     return { ...input, account, settings, signer, signerKey };
   };
@@ -108,7 +102,7 @@ async function beforeState(id, spec, ctx, previous) {
 
 async function runNegative(spec, ctx, before) {
   // Build a positive control on the same state before evaluating the rejected action.
-  await spec.control(ctx);
+  positiveControl(await spec.control(ctx));
   let failure;
   try {
     await spec.build(ctx, before);
@@ -278,7 +272,9 @@ export async function runCase(id, spec, args = process.argv.slice(2)) {
       return;
     }
     stage = "sign";
+    assertCaseRunning();
     await built.sign();
+    assertCaseRunning();
     updateTransactionRecord(path, "PENDING", { transaction, stage: "before-submit" });
     stage = "submit";
     console.log(`${id} SUBMITTING — TxID ${built.txHash}`);

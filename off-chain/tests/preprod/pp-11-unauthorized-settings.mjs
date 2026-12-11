@@ -1,3 +1,4 @@
+import { withCaseEvidence } from "./evidence-case.mjs";
 import { TxBuilder } from "@meshsdk/core";
 import { proposeParts } from "@contracts-library/meshjs";
 import { encodeAgileFiPolicy } from "../../dist/agilefi.js";
@@ -21,4 +22,4 @@ const spec = {
       proposeAuth: { kind: "key", hash: signerKey },
     }), { payer: wallet }),
 };
-await runCase("PP-11", spec).catch(reportFailure);
+await withCaseEvidence("PP-11", (args) => runCase("PP-11", spec, args).catch(reportFailure));

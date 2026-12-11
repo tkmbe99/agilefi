@@ -1,10 +1,14 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { config as loadDotenv } from "dotenv";
 import { fileURLToPath } from "node:url";
 import { readTransactionRecord } from "../../tools/transaction-archive.mjs";
 
 export const offChain = fileURLToPath(new URL("../../", import.meta.url));
 export const network = "preprod";
+for (const path of ["../.env", ".env.local", ".env"]) {
+  loadDotenv({ path: join(offChain, path), override: false });
+}
 export const instanceId = process.env.AGILEFI_INSTANCE_ID ?? "AGILEFI001";
 if (!/^AGILEFI\d+$/.test(instanceId)) throw new Error("Invalid AGILEFI_INSTANCE_ID");
 export const recordsRoot = fileURLToPath(new URL("../../../agilefi-records/", import.meta.url));
