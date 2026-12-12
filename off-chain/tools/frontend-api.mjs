@@ -97,6 +97,8 @@ export function decodePolicy(data) {
   };
 }
 function policy(form) {
+  if (form.finance && !/^addr_test1[a-z0-9]+$/.test(form.finance))
+    throw Error("Enter one Finance payment address without separators.");
   const suppliers = String(form.suppliers ?? "")
     .split(/[\n,]+/)
     .map((s) => s.trim())
@@ -323,6 +325,18 @@ export function createFrontendApi(options = {}) {
     const current = decodePolicy(s?.datum.current),
       next = decodePolicy(s?.datum.next);
     const spent = a?.financeSpent ?? 0n;
+    const history = journal();
+    const outstanding = pending();
+    // The durable pending marker precedes submission. Only the transaction
+    // record (never a dry run with the same hash) acknowledges broadcast.
+    const recorded =
+      outstanding &&
+      history.find(
+        (r) =>
+          r.txId === outstanding.txId &&
+          r.mode !== "dry-run" &&
+          ["SUBMITTED", "TIMEOUT", "UNKNOWN"].includes(r.status),
+      );
     const role = !change
       ? "Disconnected"
       : !settings
@@ -352,8 +366,11 @@ export function createFrontendApi(options = {}) {
           : 0n,
       ),
       assets: a?.funds ?? {},
-      pending: pending(),
-      history: journal(),
+      pending: outstanding && {
+        ...outstanding,
+        status: recorded?.status ?? "UNKNOWN",
+      },
+      history,
     };
   }
   // CIP-30 network ID 0 covers all testnets. Require wallet UTxOs corroborated
@@ -387,23 +404,30 @@ export function createFrontendApi(options = {}) {
       encode(u.output.amount.map((a) => [a.unit, a.quantity]).sort());
     for (const addr of new Set(supplied.map((u) => u.output.address))) {
       const live = await provider.fetchAddressUTxOs(addr);
-      if (
-        supplied
-          .filter((u) => u.output.address === addr)
-          .some(
-            (u) =>
-              !live.some(
-                (v) =>
-                  v.input.txHash === u.input.txHash &&
-                  v.input.outputIndex === u.input.outputIndex &&
-                  v.output.address === u.output.address &&
-                  amount(v) === amount(u),
-              ),
-          )
-      )
-        throw Error(
-          "Wallet UTxOs could not be verified on Preprod. Check Preview/Preprod and reconnect.",
+      for (const u of supplied.filter((u) => u.output.address === addr)) {
+        const match = live.find(
+          (v) =>
+            v.input.txHash === u.input.txHash &&
+            v.input.outputIndex === u.input.outputIndex,
         );
+        const reason = !match
+          ? "missing reference"
+          : match.output.address !== u.output.address
+            ? "address mismatch"
+            : amount(match) !== amount(u)
+              ? "value mismatch"
+              : null;
+        if (!reason) continue;
+        // Local diagnostics only. Never print wallet payloads or credentials.
+        console.warn(
+          "[AgileFi] Preprod UTxO",
+          reason,
+          u.input.txHash + "#" + u.input.outputIndex,
+        );
+        throw Error(
+          "Wallet UTxOs could not be verified on Preprod. Check that your wallet is on Preprod. Wallet or indexer synchronization may still be pending.",
+        );
+      }
     }
     return change;
   }

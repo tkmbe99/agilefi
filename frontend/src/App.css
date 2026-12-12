@@ -645,3 +645,21 @@ summary {
   color: #265348;
   overflow-wrap: anywhere;
 }
+.finance-address {
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
+.supplier-address {
+  min-width: 0;
+  padding: 8px;
+  background: #f6f9f7;
+  border-radius: 6px;
+}
+.supplier-address .mono {
+  user-select: all;
+  margin-bottom: 6px;
+}
+.verification {
+  display: block;
+  margin-top: 4px;
+}

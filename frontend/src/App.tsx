@@ -125,15 +125,144 @@ const names: Record<string, string> = {
   "close-account": "Recover Account",
 };
 async function api<T>(route: string, body: object = {}): Promise<T> {
-  const response = await fetch("/api/agilefi/" + route, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await response.json();
+  let response: Response;
+  let data;
+  try {
+    response = await fetch("/api/agilefi/" + route, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    data = await response.json();
+    if (!data || typeof data !== "object" || response.status >= 500)
+      throw Error("Invalid backend response");
+  } catch {
+    const hint =
+      "AgileFi backend unavailable or invalid response. Check the server terminal. If stopped, run just frontend.";
+    throw Error(
+      route === "submit"
+        ? "Submission status unknown. Do not resubmit. " + hint
+        : hint,
+    );
+  }
   if (!response.ok) throw new Error(data.error || "Request failed");
   return data as T;
 }
+
+function useClock() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const id = window.setInterval(tick, 500);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  return now;
+}
+
+function duration(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+
+const deadline = (p: Preview) => Math.min(p.expiresAt, p.validity.until);
+
+function Signing({
+  preview,
+  busy,
+  submit,
+}: {
+  preview: Preview;
+  busy: boolean;
+  submit: () => void;
+}) {
+  const seconds = Math.ceil((deadline(preview) - useClock()) / 1000);
+  const valid = seconds > 0 && Number.isFinite(seconds);
+  return (
+    <>
+      {valid ? (
+        <p role="timer">
+          Preview expires in <strong>{duration(seconds)}</strong>
+        </p>
+      ) : (
+        <p className="notice error" role="alert">
+          Preview expired — review transaction again.
+        </p>
+      )}
+      <button disabled={!valid || busy} onClick={submit}>
+        Sign &amp; submit with wallet
+      </button>
+    </>
+  );
+}
+
+function Pending({
+  row,
+  busy,
+  check,
+}: {
+  row: RecordRow;
+  busy: boolean;
+  check: () => void;
+}) {
+  const elapsed = Math.max(
+    0,
+    Math.floor((useClock() - Date.parse(row.at ?? "")) / 1000),
+  );
+  const known = row.status === "SUBMITTED";
+  return (
+    <section className={known ? "panel" : "panel warning"}>
+      <h2>
+        {!known
+          ? "Submission status unknown — do not resubmit"
+          : elapsed >= 120
+            ? "Confirmation delayed — check again"
+            : "Transaction submitted — Awaiting confirmation"}
+      </h2>
+      <p className="mono wrap">{row.txId}</p>
+      {known && (
+        <p>
+          Blockchain confirmation and indexing can take time. Do not resubmit.
+        </p>
+      )}
+      {Number.isFinite(elapsed) && (
+        <p role="timer">Elapsed time · {duration(elapsed)}</p>
+      )}
+      <button disabled={busy} onClick={check}>
+        Check confirmation
+      </button>
+    </section>
+  );
+}
+
+function SupplierAddress({ address }: { address: string }) {
+  const [feedback, setFeedback] = useState("");
+  return (
+    <div className="supplier-address">
+      <div className="mono wrap">{address}</div>
+      <button
+        type="button"
+        className="ghost mini"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(address);
+            setFeedback("Copied");
+          } catch {
+            setFeedback("Select the address above to copy manually.");
+          }
+        }}
+      >
+        Copy address
+      </button>{" "}
+      <small role="status">{feedback}</small>
+    </div>
+  );
+}
+
 function PolicyCard({
   title,
   policy,
@@ -176,12 +305,7 @@ function PolicyCard({
   );
 }
 type Page =
-  | "dashboard"
-  | "account"
-  | "payments"
-  | "policies"
-  | "history"
-  | "historical";
+  "dashboard" | "account" | "payments" | "policies" | "history" | "historical";
 const pages: [Page, string][] = [
   ["dashboard", "Overview"],
   ["account", "Business account"],
@@ -343,9 +467,11 @@ function History({
                         >
                           {expanded === id ? "Hide" : "View"}
                         </button>
-                        {r.txId && verified[r.txId] && (
-                          <small className="muted wrap">
-                            {verified[r.txId]}
+                        {expanded !== id && r.txId && verified[r.txId] && (
+                          <small className="verification muted wrap">
+                            {verified[r.txId] === "Verified this session"
+                              ? "Verified"
+                              : verified[r.txId]}
                           </small>
                         )}
                       </td>
@@ -421,6 +547,7 @@ export default function App() {
     [message, setMessage] = useState(
       "Connect a Preprod wallet or load read-only state.",
     );
+  const [syncing, setSyncing] = useState(false);
   const [busy, setBusy] = useState(true),
     [error, setError] = useState(false);
   const [tab, setTab] = useState<Page>(() => {
@@ -488,6 +615,7 @@ export default function App() {
       }
       setMessage(msg);
     } finally {
+      setSyncing(false);
       setBusy(false);
     }
   }
@@ -525,20 +653,38 @@ export default function App() {
       setView((v) => (v ? { ...v, role: "Disconnected", change: null } : v));
       await api<View>("state").then(setView);
       if (!name) return;
-      const next = await snapshot(name, null, true);
-      const state = await api<View>("state", {
-        networkId: next.networkId,
-        change: next.change,
-        utxos: next.utxos,
-      });
-      setView(state);
-      setWallet(next.w);
-      setWalletBalance(next.balanceLovelace);
-      setWalletName(name);
-      setSessionChange(next.change);
-      setMessage(
-        "Wallet UTxOs verified on Preprod. Signing identity is confirmed by transaction witnesses.",
-      );
+      let next = await snapshot(name, null, true);
+      // Retry only a snapshot mismatch on connect, never preflight or submission.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const state = await api<View>("state", {
+            networkId: next.networkId,
+            change: next.change,
+            utxos: next.utxos,
+          });
+          setView(state);
+          setWallet(next.w);
+          setWalletBalance(next.balanceLovelace);
+          setWalletName(name);
+          setSessionChange(next.change);
+          setMessage(
+            "Wallet UTxOs verified on Preprod. Signing identity is confirmed by transaction witnesses.",
+          );
+          break;
+        } catch (e) {
+          if (
+            attempt >= 2 ||
+            !(e instanceof Error) ||
+            !e.message.includes("Wallet UTxOs could not be verified on Preprod")
+          )
+            throw e;
+          setSyncing(true);
+          await new Promise((resolve) =>
+            setTimeout(resolve, 1500 * (attempt + 1)),
+          );
+          next = await snapshot(name, next.change, true);
+        }
+      }
     });
   }
   function loadHistorical() {
@@ -560,6 +706,12 @@ export default function App() {
         walletName,
         sessionChange,
       );
+      if (
+        ["launch", "propose"].includes(selected) &&
+        form.finance &&
+        !/^addr_test1[a-z0-9]+$/.test(form.finance)
+      )
+        throw Error("Enter one Finance payment address without separators.");
       const next = await api<Preview>("prepare", {
         ...form,
         operation: selected,
@@ -576,7 +728,7 @@ export default function App() {
   function submit() {
     void run(async () => {
       if (!walletName || !preview) throw Error("Build a transaction first.");
-      if (Date.now() >= preview.expiresAt)
+      if (!(Date.now() < deadline(preview)))
         throw Error("Transaction preview expired. Build again.");
       const { w, networkId, change, utxos } = await snapshot(
         walletName,
@@ -589,45 +741,82 @@ export default function App() {
         (await w.getChangeAddress()) !== change
       )
         throw Error("Wallet identity or network changed. Reconnect.");
+      if (!(Date.now() < deadline(preview)))
+        throw Error("Preview expired — review transaction again.");
       const witness = await w.signTx(preview.cbor, true);
       const after = await snapshot(walletName, preview.walletChange);
-      if (Date.now() >= preview.expiresAt)
+      if (!(Date.now() < deadline(preview)))
         throw Error(
           "Transaction preview expired during signing. Not submitted.",
         );
-      const result = await api<{ status: string; txId: string }>("submit", {
-        id: preview.id,
-        witness,
-        networkId: after.networkId,
-        change: after.change,
-        utxos: after.utxos,
-      });
+      // Drop the signing session even if the response is lost.
       setPreview(null);
-      setMessage(
-        result.status +
-          " — " +
-          result.txId +
-          ". Check confirmation before continuing, then reconnect your wallet. Do not resubmit.",
-      );
-      // A just-spent wallet snapshot may be stale; refresh public state without reauthorizing.
       setWalletBalance(null);
       setWallet(null);
       setWalletName("");
       setSessionChange(null);
+      const marker = {
+        txId: preview.txId,
+        status: "UNKNOWN",
+        at: new Date().toISOString(),
+        operation: preview.operation,
+        actor: preview.actor,
+      };
+      const remember = (status: string) =>
+        setView(
+          (v) =>
+            v && {
+              ...v,
+              role: "Disconnected",
+              change: null,
+              pending: { ...marker, status },
+            },
+        );
+      remember("UNKNOWN");
+      let result;
+      try {
+        result = await api<{ status: string; txId: string }>("submit", {
+          id: preview.id,
+          witness,
+          networkId: after.networkId,
+          change: after.change,
+          utxos: after.utxos,
+        });
+        if (result.txId !== preview.txId)
+          throw Error("Missing or unexpected transaction ID.");
+      } catch (e) {
+        throw Error(
+          "Check the existing TxID before continuing. Do not resubmit. " +
+            (e instanceof Error ? e.message : String(e)),
+          { cause: e },
+        );
+      }
+      remember(result.status);
       setView(await api<View>("state"));
+      setMessage(
+        "Check confirmation before continuing, then reconnect your wallet.",
+      );
     });
   }
   function recover() {
     void run(async () => {
       const r = await api<{ status: string; txId?: string }>("recover");
-      await refresh();
-      setMessage(
-        r.status +
-          (r.txId ? " — " + r.txId : "") +
-          (r.status === "UNKNOWN"
-            ? ". Wait for the indexer; do not resubmit."
-            : ""),
-      );
+      const state = await refresh();
+      if (r.status === "UNKNOWN" && state.pending?.status === "SUBMITTED")
+        setMessage("Confirmation is still pending. Check again later.");
+      else if (r.status === "NONE")
+        setMessage(
+          "No pending backend record. Check transaction history and the wallet before continuing.",
+        );
+      else
+        setMessage(
+          r.status +
+            " — " +
+            r.txId +
+            (r.status === "UNKNOWN"
+              ? ". Wait for the indexer. Do not resubmit."
+              : ""),
+        );
     });
   }
   const owner = view?.role === "Owner",
@@ -758,14 +947,21 @@ export default function App() {
       </h2>
       {!pageOps.length ? (
         <p className="muted">
-          Connect an authorized wallet and refresh the live state to enable
-          operations.
+          {!wallet
+            ? "Connect an authorized wallet and refresh the live state to enable operations."
+            : finance && tab !== "payments"
+              ? (tab === "account" ? "Account" : "Policy") +
+                " operations require the Owner role. Finance can pay authorized suppliers in Payments."
+              : view?.role === "Unauthorized"
+                ? "This wallet is not authorized for this account."
+                : "No operations are available in the current account state."}
         </p>
       ) : (
         <form
+          inert={busy}
           onSubmit={(e) => {
             e.preventDefault();
-            void build(operation);
+            if (!busy && !view?.pending) void build(operation);
           }}
         >
           <label hidden={pageOps.length === 1}>
@@ -789,7 +985,10 @@ export default function App() {
             <>
               <label>
                 Finance payment address (empty to revoke)
-                <input
+                <textarea
+                  className="finance-address"
+                  rows={4}
+                  spellCheck={false}
                   value={form.finance}
                   onChange={(e) => set("finance", e.target.value)}
                   placeholder="addr_test1…"
@@ -839,6 +1038,11 @@ export default function App() {
               </select>
             </label>
           )}
+          {operation === "pay" &&
+            form.supplier &&
+            view?.current?.suppliers.includes(form.supplier) && (
+              <SupplierAddress key={form.supplier} address={form.supplier} />
+            )}
           {["close-account", "propose"].includes(operation) && (
             <label>
               Optional external ADA top-up
@@ -895,10 +1099,12 @@ export default function App() {
               </div>
             ))}
           </details>
-          <button disabled={busy} onClick={submit}>
-            Sign & submit with wallet
-          </button>{" "}
-          <button className="ghost" onClick={() => setPreview(null)}>
+          <Signing preview={preview} busy={busy} submit={submit} />{" "}
+          <button
+            className="ghost"
+            disabled={busy}
+            onClick={() => setPreview(null)}
+          >
             Cancel
           </button>
         </div>
@@ -921,7 +1127,7 @@ export default function App() {
                 target="_blank"
                 rel="noreferrer"
               >
-                Creation transaction ↗
+                View creation transaction ↗
               </a>
             </>
           )}
@@ -965,7 +1171,7 @@ export default function App() {
           <p>
             Non-custodial treasury
             <br />
-            v0.1.0e · Review V-B
+            v0.1.0g · Review V-B
           </p>
         </div>
       </aside>
@@ -1088,7 +1294,9 @@ export default function App() {
           </div>
           <div role="status" className={"notice " + (error ? "error" : "")}>
             {busy
-              ? "Working…"
+              ? syncing
+                ? "Checking wallet synchronization on Preprod…"
+                : "Working…"
               : message ||
                 (historical
                   ? "Archived lifecycle evidence · read-only."
@@ -1097,14 +1305,7 @@ export default function App() {
                     : "Connect a verified Preprod wallet to review transactions.")}
           </div>
           {!historical && view?.pending && (
-            <section className="panel warning">
-              <h2>Unresolved submission</h2>
-              <p className="mono wrap">{view.pending.txId}</p>
-              <p>Do not retry. Verify the existing transaction first.</p>
-              <button disabled={busy} onClick={recover}>
-                Check confirmation
-              </button>
-            </section>
+            <Pending row={view.pending} busy={busy} check={recover} />
           )}
           {tab === "history" || historical ? (
             <section className="panel">

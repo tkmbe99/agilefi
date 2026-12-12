@@ -277,6 +277,13 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
       suppliers: supplierAddress,
       budget: "30",
     };
+    await assert.rejects(
+      prepare(owner, {
+        ...launchForm,
+        finance: financeAddress + "\n" + financeAddress,
+      }),
+      /one Finance payment address/,
+    );
     txPreview = await prepare(owner, launchForm);
     assert.equal(submitted, 0);
     await assert.rejects(
@@ -337,6 +344,7 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
       (await submit(owner, { id: txPreview.id, witness })).status,
       "UNKNOWN",
     );
+    assert.equal((await call("state", {})).pending.status, "TIMEOUT");
     assert.equal((await call("recover")).status, "UNKNOWN");
     await assert.rejects(
       submit(owner, { id: txPreview.id, witness }),
@@ -371,6 +379,10 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
       ).status,
       "SUBMITTED",
     );
+    const outstanding = (await call("state", {})).pending;
+    assert.equal(outstanding.status, "SUBMITTED");
+    assert.equal(outstanding.txId, txPreview.txId);
+    assert.ok(Number.isFinite(Date.parse(outstanding.at)));
     assert.equal((await call("recover")).status, "CONFIRMED");
     assert.equal((await stateOf(owner)).balanceLovelace, "100000000");
     await assert.rejects(
