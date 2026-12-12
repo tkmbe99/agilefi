@@ -88,6 +88,7 @@ A future hosted service could provide multi-tenant dashboards, backups, exports,
 
 | Document | Scope |
 | --- | --- |
+| [AgileFi Business - Hackathon Pitch](docs/AgileFi_Business_Pitch.pdf) | Business proposition, product demonstration and roadmap |
 | [Project design](docs/Cardano_Hackathon_Project_Design.odt) | Architecture, financial policies and roadmap |
 | [Technical guide](docs/Cardano_Hackathon_Technical_Guide.odt) | Development and operational guidance |
 | [Test cases](docs/Cardano_Hackathon_Test_Cases.odt) | Test scenarios and validation results |
