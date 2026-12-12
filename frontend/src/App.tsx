@@ -241,7 +241,7 @@ function History({
               Status
               <select
                 aria-label="Status"
-value={status}
+                value={status}
                 onChange={(e) => setStatus(e.target.value)}
               >
                 <option>All</option>
@@ -254,8 +254,11 @@ value={status}
             </label>
             <label>
               Actor
-              <select aria-label="Actor"
-value={actor} onChange={(e) => setActor(e.target.value)}>
+              <select
+                aria-label="Actor"
+                value={actor}
+                onChange={(e) => setActor(e.target.value)}
+              >
                 <option>All</option>
                 {[...new Set(rows.map((r) => r.actor))].map((v) => (
                   <option key={v}>{v}</option>
@@ -411,6 +414,7 @@ value={actor} onChange={(e) => setActor(e.target.value)}>
 export default function App() {
   const [wallet, setWallet] = useState<WalletApi | null>(null),
     [walletName, setWalletName] = useState("");
+  const [walletBalance, setWalletBalance] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null),
     [form, setForm] = useState<Form>(emptyForm);
   const [preview, setPreview] = useState<Preview | null>(null),
@@ -473,6 +477,7 @@ export default function App() {
           msg,
         )
       ) {
+        setWalletBalance(null);
         setWallet(null);
         setWalletName("");
         setSessionChange(null);
@@ -486,11 +491,17 @@ export default function App() {
       setBusy(false);
     }
   }
-  const snapshot = (name: string, expected?: string | null) =>
-    walletSnapshot(wallets()[name], expected);
+  const snapshot = (
+    name: string,
+    expected?: string | null,
+    includeBalance = false,
+  ) => walletSnapshot(wallets()[name], expected, includeBalance);
   async function refresh() {
     setPreview(null);
-    const next = walletName ? await snapshot(walletName, sessionChange) : null;
+    setWalletBalance(null);
+    const next = walletName
+      ? await snapshot(walletName, sessionChange, true)
+      : null;
     const state = await api<View>(
       "state",
       next
@@ -498,19 +509,23 @@ export default function App() {
         : {},
     );
     setView(state);
-    if (next) setWallet(next.w);
+    if (next) {
+      setWallet(next.w);
+      setWalletBalance(next.balanceLovelace);
+    }
     return state;
   }
   function connect(name: string) {
     void run(async () => {
       setPreview(null);
+      setWalletBalance(null);
       setWallet(null);
       setWalletName("");
       setSessionChange(null);
       setView((v) => (v ? { ...v, role: "Disconnected", change: null } : v));
       await api<View>("state").then(setView);
       if (!name) return;
-      const next = await snapshot(name);
+      const next = await snapshot(name, null, true);
       const state = await api<View>("state", {
         networkId: next.networkId,
         change: next.change,
@@ -518,6 +533,7 @@ export default function App() {
       });
       setView(state);
       setWallet(next.w);
+      setWalletBalance(next.balanceLovelace);
       setWalletName(name);
       setSessionChange(next.change);
       setMessage(
@@ -594,6 +610,7 @@ export default function App() {
           ". Check confirmation before continuing, then reconnect your wallet. Do not resubmit.",
       );
       // A just-spent wallet snapshot may be stale; refresh public state without reauthorizing.
+      setWalletBalance(null);
       setWallet(null);
       setWalletName("");
       setSessionChange(null);
@@ -755,7 +772,7 @@ export default function App() {
             Operation
             <select
               aria-label="Operation"
-value={operation}
+              value={operation}
               onChange={(e) => {
                 set("operation", e.target.value);
                 set("confirmClose", false);
@@ -811,7 +828,7 @@ value={operation}
               Authorized supplier
               <select
                 aria-label="Authorized supplier"
-value={form.supplier}
+                value={form.supplier}
                 onChange={(e) => set("supplier", e.target.value)}
                 required
               >
@@ -948,7 +965,7 @@ value={form.supplier}
           <p>
             Non-custodial treasury
             <br />
-            v0.1.0d · Review V-B
+            v0.1.0e · Review V-B
           </p>
         </div>
       </aside>
@@ -962,7 +979,9 @@ value={form.supplier}
             <div className="wallet-identity">
               <strong>
                 {wallet && walletName
-                  ? (wallets()[walletName]?.name || walletName) + " · " + (view?.role || "Disconnected")
+                  ? (wallets()[walletName]?.name || walletName) +
+                    " · " +
+                    (view?.role || "Disconnected")
                   : "Wallet disconnected"}
               </strong>
               <span className="muted" title={view?.change || undefined}>
@@ -970,6 +989,14 @@ value={form.supplier}
                   ? view.change.slice(0, 16) + "…" + view.change.slice(-8)
                   : "Connect a Preprod wallet"}
               </span>
+              <div className="wallet-balance">
+                <span className="muted">Wallet balance · Preprod</span>
+                <strong>
+                  {wallet && walletBalance !== null
+                    ? ada(walletBalance) + " tADA"
+                    : "—"}
+                </strong>
+              </div>
             </div>
             <div className="wallet-controls">
               <select
@@ -992,6 +1019,7 @@ value={form.supplier}
                   className="ghost"
                   disabled={busy}
                   onClick={() => {
+                    setWalletBalance(null);
                     setWallet(null);
                     setWalletName("");
                     setSessionChange(null);

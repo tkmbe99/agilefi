@@ -610,9 +610,38 @@ summary {
   }
 }
 /* Minimize vertical chrome at desktop sizes without reducing typography. */
-@media(min-width:1051px){
-  .topbar{grid-template-columns:minmax(0,1fr) minmax(360px,455px);min-height:84px;padding-top:10px;padding-bottom:8px}
-  .wallet{grid-template-columns:minmax(0,1fr) minmax(124px,0.7fr);align-items:center;gap:8px}
-  .wallet-controls{flex-wrap:wrap}.wallet-controls select{flex-basis:100%}
+@media (min-width: 1051px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 455px);
+    min-height: 84px;
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+  .wallet {
+    grid-template-columns: minmax(0, 1fr) minmax(124px, 0.7fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .wallet-controls {
+    flex-wrap: wrap;
+  }
+  .wallet-controls select {
+    flex-basis: 100%;
+  }
 }
-.table-scroll td[data-label="Actor / status"] .status{margin-left:4px}
+.table-scroll td[data-label="Actor / status"] .status {
+  margin-left: 4px;
+}
+
+/* FE-06: personal wallet funds, separate from treasury and Finance budget. */
+.wallet-balance {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  line-height: 1.3;
+}
+.wallet-balance strong {
+  font-size: 20px;
+  color: #265348;
+  overflow-wrap: anywhere;
+}

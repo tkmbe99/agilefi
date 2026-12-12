@@ -1,4 +1,7 @@
-import { walletSnapshot } from "../../frontend/src/wallet-session.ts";
+import {
+  decodeWalletBalance,
+  walletSnapshot,
+} from "../../frontend/src/wallet-session.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -513,4 +516,80 @@ test("browser wallet refresh opens a fresh connector and fails on account/networ
     }),
     /funded Preprod/,
   );
+});
+
+test("CIP-30 wallet balance decodes exact coin and multiasset Values without rounding", () => {
+  assert.equal(decodeWalletBalance("00"), "0");
+  assert.equal(decodeWalletBalance("1b000000012e84db75"), String(0x12e84db75n));
+  assert.equal(
+    decodeWalletBalance("1bffffffffffffffff"),
+    "18446744073709551615",
+  );
+  assert.equal(decodeWalletBalance("821a000f4240a0"), "1000000");
+  const assets = "a1581c" + "ab".repeat(28) + "a1410102";
+  assert.equal(decodeWalletBalance("821a000f4240" + assets), "1000000");
+  assert.equal(decodeWalletBalance("9f1a000f4240" + assets + "ff"), "1000000");
+  for (const malformed of [
+    "",
+    "xyz",
+    "20",
+    "18",
+    "8201",
+    "8201a1",
+    "8201f6",
+    "0102",
+    "8301a000",
+    "9f01a0",
+  ])
+    assert.equal(decodeWalletBalance(malformed), null);
+});
+
+test("CIP-30 balance refresh is optional and identity is revalidated after reading", async () => {
+  let balance = "01",
+    address = "owner";
+  const entry = {
+    enable: async () => ({
+      getNetworkId: async () => 0,
+      getChangeAddress: async () => address,
+      getUtxos: async () => ["fixture"],
+      getBalance: async () => balance,
+    }),
+  };
+  assert.equal(
+    (await walletSnapshot(entry, "owner", true)).balanceLovelace,
+    "1",
+  );
+  balance = "02";
+  assert.equal(
+    (await walletSnapshot(entry, "owner", true)).balanceLovelace,
+    "2",
+  );
+  balance = "bad";
+  assert.equal(
+    (await walletSnapshot(entry, "owner", true)).balanceLovelace,
+    null,
+  );
+  assert.equal((await walletSnapshot(entry, "owner")).balanceLovelace, null);
+  const unavailable = {
+    enable: async () => ({
+      ...(await entry.enable()),
+      getBalance: async () => {
+        throw Error("Unavailable");
+      },
+    }),
+  };
+  assert.equal(
+    (await walletSnapshot(unavailable, "owner", true)).balanceLovelace,
+    null,
+  );
+  const drift = {
+    enable: async () => ({
+      ...(await entry.enable()),
+      getBalance: async () => {
+        address = "finance";
+        return "03";
+      },
+    }),
+  };
+  await assert.rejects(walletSnapshot(drift, "owner", true), /identity/);
 });
