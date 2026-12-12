@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "predev": "npm --prefix ../off-chain run build"
   },
   "dependencies": {
     "@meshsdk/core": "2.0.1",

@@ -1,75 +1,43 @@
-# React + TypeScript + Vite
+# AgileFi frontend — Preprod demo
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Start
 
-Currently, two official plugins are available:
+From the repository root, after installing the normal Cardano development prerequisites:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+AGILEFI_INSTANCE_ID=AGILEFI002 just dev-frontend
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Open http://127.0.0.1:5173 in a browser with Lace or Eternl. The command builds the off-chain package, installs frontend dependencies if missing, starts Vite and the local Node/MeshJS API. No separate API process is needed. The app is local-only (loopback; same-origin POST JSON). Do not expose it on the LAN or Internet; this development API is not a production multi-user service.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Copy `.env.example` to `.env.local` if configuration changes are needed. The API uses Koios Preprod; Preview and Mainnet are intentionally blocked. Leave INDEXER_URL empty. Optional KOIOS_API_TOKEN or KOIOS_ENV_FILE are loaded by the backend only. The existing default private Koios secret file is supported. Do not put credentials in VITE_ variables, tracked files or screenshots.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Demo workflow
 
+1. Select Preprod in Lace (DEV-A), connect it, and refresh. CIP-30 network ID 0 indicates a testnet; the API checks selected UTxOs against Koios Preprod before signing.
+2. Create Settings with DEV-B Finance address, DEV-D Supplier address, and cumulative budget (e.g. 30 tADA). Build/evaluate, review transaction outputs and fee, then explicitly sign & submit in the wallet.
+3. Check confirmation before opening Account (e.g. 100 tADA). The browser never sends a mnemonic or private key. A public claimed address is used for preflight only; wallet-provided witnesses authenticate the required signing key before submission. On-chain validation is authoritative.
+4. In Eternl (DEV-B), connect Finance, refresh, choose the allowed supplier and pay within budget. Owner can authorize payment or deposit. Errors are shown without an automatic retry.
+5. For policy changes, connect Owner, supply the complete new policy; an empty Finance field revokes Finance. Propose and Apply are distinct; wait until the pending policy becomes eligible. Active permissions remain unchanged until confirmed Apply.
+6. Optionally close Settings and recover Account; each requires explicit closure acknowledgement, build review and wallet signature. Do not close an instance intended for the live demo.
+
+An uncertain submission blocks further operations. Click **Check confirmation**; this checks the original transaction ID only and never broadcasts again. If the indexer is unavailable or cannot confirm normal outputs, wait and retry the read-only check. Do not delete the pending file or create a replacement deployment while the result is unknown.
+
+AGILEFI001 is immutable historical evidence. The application reads its committed operational records but cannot use it as an active instance. New instance IDs must not collide with existing deployments/records.
+
+## Persistence and Explorer
+
+- Local public deployment parameters: `frontend/.runtime/<instance>/deployment.json` (compatible with the existing CLI record format).
+- Local unresolved submission: `frontend/.runtime/<instance>/pending.json`. Retain across restart; back up runtime with the records. Neither includes signing secrets.
+- Unsigned previews use the existing independent dry-run sequence under `dry-runs/`; they are not ledger events. Submit records: `agilefi-records/preprod/<instance>/transactions/`, using the existing archive's numbering and status transitions. Pending/timeout are local records; confirmed records require indexed validity, fee and expected output verification. Historical records are read-only. The Verify button checks known confirmed IDs via Koios again, not arbitrary IDs.
+- Explorer is record-based, not a complete external transaction index. Operations performed by other tools without records are not discovered automatically. The standard Preprod test evidence remains separate.
+- No changes to Aiken validators, MeshJS builders, dependency pins or the existing Preprod test framework.
+
+## Verification
+
+```bash
+cd ~/agilefi
+just test-frontend
 ```
+
+Runs TypeScript/Vite build, ESLint and Node integration tests against synthetic wallets and the Mesh local evaluator; no network submits. The fixture covers full Settings/Account lifecycle, authorization preflight, signing, archive records and restart recovery. Actual Lace/Eternl and real Preprod demonstration require manual verification.

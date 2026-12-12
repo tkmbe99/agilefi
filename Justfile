@@ -33,14 +33,28 @@ test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
+# --- AgileFi frontend (React / local MeshJS API) ---
+frontend-install:
+    @cd frontend && if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm ci --no-fund --no-audit; fi
+
+build-frontend: frontend-install
+    @cd frontend && npm run build
+
+test-frontend: build-off-chain build-frontend
+    @cd frontend && npm run lint
+    @cd off-chain && node --test tools/frontend-api.check.mjs
+
+dev-frontend: build-off-chain frontend-install
+    @cd frontend && npm run dev
+
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+test: build-on-chain test-on-chain test-off-chain test-integration test-frontend
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
