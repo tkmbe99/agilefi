@@ -86,7 +86,7 @@ A future hosted service could provide multi-tenant dashboards, backups, exports,
 
 ## Quick start
 
-Prerequisites: Git, Node.js 22, npm, Aiken 1.1.24, Just, Docker and Docker Compose (Docker is needed for local devnet tests). Use a funded **Preprod** wallet, such as Lace or Eternl, for interactive transactions.
+Build and runtime prerequisites: Git, Node.js 22, npm, Aiken 1.1.24 and Just. Use a funded **Preprod** wallet, such as Lace or Eternl, for interactive transactions.
 
 ```bash
 git clone https://github.com/tkmbe99/agilefi.git
@@ -113,6 +113,14 @@ To create your own account: connect Owner, configure Finance and Supplier addres
 The development server is loopback-only and is not a production hosted service. Do not expose it directly to the Internet.
 
 ## Verification and evidence
+
+Additional testing prerequisites: Docker (running), Docker Compose and Yaci DevKit. Install the tested DevKit version if needed:
+
+```bash
+npm install -g @bloxbean/yaci-devkit@0.12.0
+```
+
+See the [local devnet guide](devnet/README.md) for details. Docker and Yaci DevKit are not required for the Preprod frontend.
 
 ```bash
 just build
@@ -192,3 +200,7 @@ Account/Settings Owner equality is enforced by the opening builder, not independ
 AI-assisted development using OpenAI ChatGPT supported architecture discussions, implementation, technical reviews, testing strategies and documentation. Project decisions, integration, execution and final validation remain the responsibility of the developer.
 
 General-purpose bootstrap, dependency management and Koios tooling were prepared before the event and are disclosed in [PREEXISTING_TOOLING.md](PREEXISTING_TOOLING.md). AgileFi-specific implementation was developed during the hackathon. Third-party libraries retain their applicable licenses.
+
+## License
+
+AgileFi original contributions are proprietary, with permission for non-commercial evaluation as described in [LICENSE](LICENSE). Existing third-party licenses and hackathon organizer rights remain unaffected.
