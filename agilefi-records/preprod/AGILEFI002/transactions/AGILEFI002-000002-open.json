@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "recordId": "AGILEFI002-000002-open",
+  "sequence": 2,
+  "instanceId": "AGILEFI002",
+  "recordedAt": "2026-12-12T13:52:27.548Z",
+  "network": "preprod",
+  "provider": "koios",
+  "operation": "OpenAccount",
+  "actor": {
+    "role": "Owner"
+  },
+  "mode": "submit",
+  "transaction": {
+    "id": "bfe99a776d2b87f00bb3845e729b7a611484c436cbd6dd7cdaaad19f0e41bf63",
+    "feeLovelace": "463176",
+    "amountLovelace": "100000000",
+    "expectedOutputs": [
+      {
+        "index": 0,
+        "address": "addr_test1wrcaax3mjgunlqxjj8vvs4hj0waw0qfcs9l8k5t8kjulz6qxaglpl",
+        "amount": [
+          [
+            "f1de9a3b92393f80d291d8c856f27bbae78138817e7b5167b4b9f1686163636f756e74",
+            "1"
+          ],
+          [
+            "lovelace",
+            "100000000"
+          ]
+        ]
+      },
+      {
+        "index": 1,
+        "address": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+        "amount": [
+          [
+            "lovelace",
+            "2981340194"
+          ]
+        ]
+      }
+    ],
+    "validity": {
+      "invalidHereafter": 141400487,
+      "until": 1797083687000
+    },
+    "confirmedFeeLovelace": "463176",
+    "block": "c5767c26451c86a0e6972b52fbf530f6f3818ce9426e1464252be75c35c20d50",
+    "validContract": true
+  },
+  "status": "CONFIRMED",
+  "history": [
+    {
+      "status": "PENDING",
+      "at": "2026-12-12T13:52:27.548Z"
+    },
+    {
+      "status": "SUBMITTED",
+      "at": "2026-12-12T13:52:27.916Z",
+      "stage": "submission"
+    },
+    {
+      "status": "CONFIRMED",
+      "at": "2026-12-12T13:54:20.583Z",
+      "stage": "indexed-confirmation"
+    }
+  ],
+  "relatedDryRunId": "AGILEFI002-DRY-000007-open",
+  "submittedAt": "2026-12-12T13:52:27.916Z",
+  "confirmedAt": "2026-12-12T13:54:20.583Z"
+}

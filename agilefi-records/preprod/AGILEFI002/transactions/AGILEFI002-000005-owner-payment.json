@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "recordId": "AGILEFI002-000005-owner-payment",
+  "sequence": 5,
+  "instanceId": "AGILEFI002",
+  "recordedAt": "2026-12-12T14:42:28.560Z",
+  "network": "preprod",
+  "provider": "koios",
+  "operation": "PayAsOwner",
+  "actor": {
+    "role": "Owner"
+  },
+  "mode": "submit",
+  "transaction": {
+    "id": "8310386d889c239d3cae4a05de8021e0d5d71a7a2c807c678cdf9bb2f334b76f",
+    "feeLovelace": "479005",
+    "amountLovelace": "50000000",
+    "supplierAddress": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj",
+    "expectedOutputs": [
+      {
+        "index": 0,
+        "address": "addr_test1wrcaax3mjgunlqxjj8vvs4hj0waw0qfcs9l8k5t8kjulz6qxaglpl",
+        "amount": [
+          [
+            "f1de9a3b92393f80d291d8c856f27bbae78138817e7b5167b4b9f1686163636f756e74",
+            "1"
+          ],
+          [
+            "lovelace",
+            "25000000"
+          ]
+        ]
+      },
+      {
+        "index": 1,
+        "address": "addr_test1qprccsv4cw5k6klmfulsxazujju4sr0chs09ns95v07eu2tuwk8xtr5krq7l6a8ld0ymp35h3wgzfppyum0updm3rh4svuwunj",
+        "amount": [
+          [
+            "lovelace",
+            "50000000"
+          ]
+        ]
+      },
+      {
+        "index": 2,
+        "address": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+        "amount": [
+          [
+            "lovelace",
+            "2980861189"
+          ]
+        ]
+      }
+    ],
+    "validity": {
+      "invalidHereafter": 141403444,
+      "until": 1797086644000
+    },
+    "confirmedFeeLovelace": "479005",
+    "block": "226e2a09b57d64e269b74e8b7e7568ef904972dc1d4bef1375aba5718c687ee6",
+    "validContract": true
+  },
+  "status": "CONFIRMED",
+  "history": [
+    {
+      "status": "PENDING",
+      "at": "2026-12-12T14:42:28.560Z"
+    },
+    {
+      "status": "SUBMITTED",
+      "at": "2026-12-12T14:42:28.940Z",
+      "stage": "submission"
+    },
+    {
+      "status": "CONFIRMED",
+      "at": "2026-12-12T14:43:32.141Z",
+      "stage": "indexed-confirmation"
+    }
+  ],
+  "relatedDryRunId": "AGILEFI002-DRY-000011-owner-payment",
+  "submittedAt": "2026-12-12T14:42:28.940Z",
+  "confirmedAt": "2026-12-12T14:43:32.141Z"
+}
