@@ -86,6 +86,8 @@ A future hosted service could provide multi-tenant dashboards, backups, exports,
 
 ## Quick start
 
+See [Compatibility](COMPATIBILITY.md) for the reference environment, locked dependencies and reproducible baseline.
+
 Build and runtime prerequisites: Git, Node.js 22, npm, Aiken 1.1.24 and Just. Use a funded **Preprod** wallet, such as Lace or Eternl, for interactive transactions.
 
 ```bash
@@ -186,6 +188,8 @@ AGILEFI001 is immutable historical evidence (execution commit `69a24ce`, evidenc
 | Reused tooling disclosure | [PREEXISTING_TOOLING.md](PREEXISTING_TOOLING.md) |
 
 ## Security and limitations
+
+The [security review](SECURITY.md) documents the trust model and coverage. The offline checker verified 332 manifest entries and reconciled five archived evaluation rejections. All five stopped before signing and submission. Node rejection remains unverified.
 
 The ledger is authoritative. The application checks wallet identity, network, UTxOs, transaction validity and required witnesses. CIP-30 network ID alone does not distinguish Preview from Preprod; the API corroborates UTxOs with Koios. Uncertain submissions require read-only confirmation checks, not automatic retransmission.
 

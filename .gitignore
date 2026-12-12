@@ -59,3 +59,7 @@ koios.env
 
 # Temporary transaction dry-run records
 /agilefi-records/**/dry-runs/
+
+# Python bytecode and cache files
+__pycache__/
+*.pyc
