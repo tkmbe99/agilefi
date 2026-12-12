@@ -1,3 +1,4 @@
+import { walletSnapshot } from "../../frontend/src/wallet-session.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -202,50 +203,140 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
     if (!r.ok) throw Error(data.error);
     return data;
   };
-  const prepare = async (w, form) =>
-    call("prepare", {
-      ...form,
-      change: core.deserializeAddress(await w.getChangeAddress()).toBytes(),
-      networkId: 0,
-      utxos: utxos
-        .filter(
-          (u) =>
-            u.output.address === ownerAddress ||
-            u.output.address === financeAddress,
-        )
-        .filter(
-          (u) =>
-            u.output.address === (w === owner ? ownerAddress : financeAddress),
-        )
-        .map((u) => core.toTxUnspentOutput(u).toCbor()),
-    });
+  const snapshot = async (w) => ({
+    change: core.deserializeAddress(await w.getChangeAddress()).toBytes(),
+    networkId: 0,
+    utxos: utxos
+      .filter(
+        (u) =>
+          u.output.address === ownerAddress ||
+          u.output.address === financeAddress,
+      )
+      .filter(
+        (u) =>
+          u.output.address === (w === owner ? ownerAddress : financeAddress),
+      )
+      .map((u) => core.toTxUnspentOutput(u).toCbor()),
+  });
+  const prepare = async (w, form) => {
+    const p = await call("prepare", { ...form, ...(await snapshot(w)) });
+    assert(Number.isSafeInteger(p.validity.invalidHereafter));
+    assert.equal(
+      Number(core.deserializeTx(p.cbor).body().ttl()),
+      p.validity.invalidHereafter,
+    );
+    return p;
+  };
+  const submit = async (w, body) =>
+    call("submit", { ...body, ...(await snapshot(w)) });
+  const stateOf = async (w) => call("state", await snapshot(w));
   try {
-    assert.equal((await call("historical")).history.length, 15);
-    txPreview = await prepare(owner, {
+    const historical = (await call("historical")).history;
+    assert.equal(historical.length, 15);
+    assert.equal(historical.filter((r) => r.status === "CONFIRMED").length, 10);
+    assert.equal(
+      historical.filter((r) => r.status === "REJECTED" && r.rejectionReason)
+        .length,
+      5,
+    );
+    assert.equal(
+      historical.find((r) => r.testId === "PP-01").amountLovelace,
+      "5000000",
+    );
+    assert.equal(
+      historical.find((r) => r.testId === "PP-02").amountLovelace,
+      "100000000",
+    );
+    assert.equal(
+      historical.find((r) => r.testId === "PP-15").amountLovelace,
+      "45000000",
+    );
+    assert.equal((await stateOf(owner)).role, "Prospective Owner");
+    assert.equal((await stateOf(finance)).role, "Prospective Owner");
+    assert.equal((await call("state")).role, "Disconnected");
+    await assert.rejects(
+      call("state", { ...(await snapshot(owner)), networkId: 1 }),
+      /Mainnet/,
+    );
+    const wrong = await snapshot(owner);
+    wrong.utxos = [
+      core
+        .toTxUnspentOutput({
+          ...utxos[0],
+          input: { txHash: "f".repeat(64), outputIndex: 0 },
+        })
+        .toCbor(),
+    ];
+    await assert.rejects(call("state", wrong), /verified on Preprod/);
+    const launchForm = {
       operation: "launch",
       finance: financeAddress,
       suppliers: supplierAddress,
       budget: "30",
-    });
+    };
+    txPreview = await prepare(owner, launchForm);
     assert.equal(submitted, 0);
     await assert.rejects(
-      call("prepare", {
-        operation: "launch",
-        networkId: 1,
-        change: ownerAddress,
-        utxos: [],
-      }),
-      /Preprod/,
+      call("preflight", { id: txPreview.id, ...(await snapshot(finance)) }),
+      /identity changed/,
     );
+    await assert.rejects(
+      call("preflight", { id: txPreview.id, ...(await snapshot(owner)) }),
+      /expired/,
+    );
+    txPreview = await prepare(owner, launchForm);
+    const prevNow = now;
+    now = Math.ceil(txPreview.validity.until / 1000);
+    await assert.rejects(
+      call("preflight", { id: txPreview.id, ...(await snapshot(owner)) }),
+      /validity expired/,
+    );
+    now = prevNow;
+    txPreview = await prepare(owner, launchForm);
+    await assert.rejects(
+      call("state", { ...(await snapshot(owner)), networkId: 1 }),
+      /Mainnet/,
+    );
+    await assert.rejects(
+      call("preflight", { id: txPreview.id, ...(await snapshot(owner)) }),
+      /expired/,
+    );
+    txPreview = await prepare(owner, launchForm);
+    assert.equal(
+      (
+        await call("preflight", {
+          id: txPreview.id,
+          ...(await snapshot(owner)),
+        })
+      ).status,
+      "READY",
+    );
+    // A valid witness must not bypass a changed network at submission.
+    const staleWitness = await owner.signTx(txPreview.cbor, true, false);
+    await assert.rejects(
+      call("submit", {
+        id: txPreview.id,
+        witness: staleWitness,
+        ...(await snapshot(owner)),
+        networkId: 1,
+      }),
+      /Mainnet/,
+    );
+    assert.equal(submitted, 0);
+    await assert.rejects(
+      call("preflight", { id: txPreview.id, ...(await snapshot(owner)) }),
+      /expired/,
+    );
+    txPreview = await prepare(owner, launchForm);
     const witness = await owner.signTx(txPreview.cbor, true, false);
     deferConfirmation = true;
     assert.equal(
-      (await call("submit", { id: txPreview.id, witness })).status,
+      (await submit(owner, { id: txPreview.id, witness })).status,
       "UNKNOWN",
     );
     assert.equal((await call("recover")).status, "UNKNOWN");
     await assert.rejects(
-      call("submit", { id: txPreview.id, witness }),
+      submit(owner, { id: txPreview.id, witness }),
       /Recover/,
     );
     await assert.rejects(
@@ -266,14 +357,11 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
     });
     assert.equal((await call("recover")).status, "CONFIRMED");
     assert.equal(submitted, 1);
-    assert.equal(
-      (await call("state", { change: financeAddress })).role,
-      "Finance",
-    );
+    assert.equal((await stateOf(finance)).role, "Finance");
     txPreview = await prepare(owner, { operation: "open", amount: "100" });
     assert.equal(
       (
-        await call("submit", {
+        await submit(owner, {
           id: txPreview.id,
           witness: await owner.signTx(txPreview.cbor, true, false),
         })
@@ -281,10 +369,7 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
       "SUBMITTED",
     );
     assert.equal((await call("recover")).status, "CONFIRMED");
-    assert.equal(
-      (await call("state", { change: ownerAddress })).balanceLovelace,
-      "100000000",
-    );
+    assert.equal((await stateOf(owner)).balanceLovelace, "100000000");
     await assert.rejects(
       prepare(finance, {
         operation: "pay",
@@ -300,7 +385,7 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
     });
     assert.equal(
       (
-        await call("submit", {
+        await submit(finance, {
           id: txPreview.id,
           witness: await finance.signTx(txPreview.cbor, true, false),
         })
@@ -308,7 +393,7 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
       "SUBMITTED",
     );
     assert.equal((await call("recover")).status, "CONFIRMED");
-    const state = await call("state", { change: financeAddress });
+    const state = await stateOf(finance);
     assert.equal(state.balanceLovelace, "90000000");
     assert.equal(state.spentLovelace, "10000000");
     assert.equal(
@@ -320,7 +405,7 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
       txPreview = await prepare(w, form);
       assert.equal(
         (
-          await call("submit", {
+          await submit(w, {
             id: txPreview.id,
             witness: await w.signTx(txPreview.cbor, true, false),
           })
@@ -341,13 +426,13 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
       suppliers: supplierAddress,
       budget: "30",
     });
-    let after = await call("state", { change: financeAddress });
+    let after = await stateOf(finance);
     assert.equal(after.role, "Finance");
     assert.equal(after.next.financeKeyHash, null);
     assert.equal(after.spentLovelace, "10000000");
     now = Math.ceil(after.applyAfter / 1000) + 1;
     await execute(owner, { operation: "apply" });
-    after = await call("state", { change: financeAddress });
+    after = await stateOf(finance);
     assert.equal(after.role, "Unauthorized");
     assert.equal(after.current.financeKeyHash, null);
     assert.equal(after.next, null);
@@ -365,7 +450,7 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
     );
     await execute(owner, { operation: "close-settings", confirmClose: true });
     await execute(owner, { operation: "close-account", confirmClose: true });
-    after = await call("state", { change: ownerAddress });
+    after = await stateOf(owner);
     assert.equal(after.settingsLive, false);
     assert.equal(after.accountLive, false);
     assert.equal(
@@ -374,11 +459,58 @@ test("CIP-30 full lifecycle through API, signatures and restart recovery", async
     );
     assert.equal(
       after.history.filter((r) => r.status === "DRY_RUN_SUCCESS").length,
-      9,
+      13,
     );
     assert.equal(submitted, 9);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     rmSync(runtime, { recursive: true, force: true });
   }
+});
+
+test("browser wallet refresh opens a fresh connector and fails on account/network drift", async () => {
+  let currentNet = 0,
+    currentAddress = "owner",
+    calls = 0;
+  const entry = {
+    enable: async () => {
+      calls++;
+      const net = currentNet,
+        addr = currentAddress;
+      return {
+        getNetworkId: async () => net,
+        getChangeAddress: async () => addr,
+        getUtxos: async () => ["fixture"],
+      };
+    },
+  };
+  assert.equal((await walletSnapshot(entry)).change, "owner");
+  currentNet = 1;
+  await assert.rejects(walletSnapshot(entry, "owner"), /Mainnet/);
+  currentNet = 0;
+  currentAddress = "finance";
+  await assert.rejects(walletSnapshot(entry, "owner"), /identity/);
+  assert.equal((await walletSnapshot(entry)).change, "finance");
+  assert.equal(calls, 4);
+  let count = 0;
+  await assert.rejects(
+    walletSnapshot({
+      enable: async () => ({
+        getNetworkId: async () => (count++ === 0 ? 0 : 1),
+        getChangeAddress: async () => "owner",
+        getUtxos: async () => ["fixture"],
+      }),
+    }),
+    /network changed/,
+  );
+  await assert.rejects(
+    walletSnapshot({
+      enable: async () => ({
+        getNetworkId: async () => 0,
+        getChangeAddress: async () => "owner",
+        getUtxos: async () => [],
+      }),
+    }),
+    /funded Preprod/,
+  );
 });

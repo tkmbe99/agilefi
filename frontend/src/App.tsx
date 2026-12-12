@@ -1,13 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 
-type WalletApi = {
-  getNetworkId(): Promise<number>;
-  getChangeAddress(): Promise<string>;
-  getUtxos(): Promise<string[] | null>;
-  signTx(tx: string, partial: boolean): Promise<string>;
-};
-type WalletEntry = { name?: string; enable(): Promise<WalletApi> };
+import {
+  walletSnapshot,
+  type WalletApi,
+  type WalletEntry,
+} from "./wallet-session";
 type Policy = {
   financeKeyHash: string | null;
   suppliers: string[];
@@ -31,6 +29,7 @@ type RecordRow = {
   feeLovelace?: string;
   at?: string;
   testId?: string;
+  rejectionReason?: string;
 };
 type View = {
   instanceId: string;
@@ -58,6 +57,8 @@ type Preview = {
   feeLovelace: string;
   actor: string;
   walletChange?: string;
+  expiresAt: number;
+  validity: { until: number; invalidHereafter: number };
   expectedOutputs: {
     address: string;
     label?: string;
@@ -173,16 +174,23 @@ function PolicyCard({
 }
 function History({
   rows,
+  verified,
   onVerify,
   busy,
 }: {
   rows: RecordRow[];
+  verified: Record<string, string>;
   onVerify: (id: string) => void;
   busy: boolean;
 }) {
   if (!rows.length) return <p className="muted">No records available.</p>;
   return (
     <div className="table-scroll">
+      <p className="muted">
+        {rows.length} records ·{" "}
+        {rows.filter((r) => r.status === "CONFIRMED").length} confirmed ·{" "}
+        {rows.filter((r) => r.status === "REJECTED").length} locally rejected
+      </p>
       <table>
         <thead>
           <tr>
@@ -212,10 +220,19 @@ function History({
                 >
                   {r.status === "REJECTED" ? "REJECTED LOCALLY" : r.status}
                 </span>
+                {r.rejectionReason && (
+                  <details>
+                    <summary>Reason</summary>
+                    <small>{r.rejectionReason}</small>
+                  </details>
+                )}
               </td>
               <td>{r.source || "Local record"}</td>
               <td title={r.supplierAddress}>{ada(r.amountLovelace)}</td>
-              <td>{r.mode === "dry-run" ? "est. " : ""}{ada(r.feeLovelace)}</td>
+              <td>
+                {r.mode === "dry-run" ? "est. " : ""}
+                {ada(r.feeLovelace)}
+              </td>
               <td>
                 {r.mode === "dry-run" ? (
                   <span title={r.txId}>Not broadcast</span>
@@ -234,8 +251,11 @@ function History({
                     disabled={busy}
                     onClick={() => onVerify(r.txId!)}
                   >
-                    Verify
+                    {verified[r.txId] ? "Verify again" : "Verify"}
                   </button>
+                )}
+                {r.txId && verified[r.txId] && (
+                  <small className="muted"> {verified[r.txId]}</small>
                 )}
               </td>
             </tr>
@@ -254,11 +274,47 @@ export default function App() {
     [message, setMessage] = useState(
       "Connect a Preprod wallet or load read-only state.",
     );
-  const [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(true),
     [error, setError] = useState(false);
-  const [tab, setTab] = useState<"dashboard" | "history">("dashboard"),
-    [historical, setHistorical] = useState(false);
+  const [tab, setTab] = useState<"dashboard" | "history">(() =>
+      sessionStorage.getItem("agilefi.screen") === "dashboard" ||
+      !sessionStorage.getItem("agilefi.screen")
+        ? "dashboard"
+        : "history",
+    ),
+    [historical, setHistorical] = useState(
+      () => sessionStorage.getItem("agilefi.screen") === "historical",
+    );
+  const [sessionChange, setSessionChange] = useState<string | null>(null);
   const [archive, setArchive] = useState<RecordRow[]>([]);
+  const [verified, setVerified] = useState<Record<string, string>>({});
+  useEffect(() => {
+    sessionStorage.setItem("agilefi.screen", historical ? "historical" : tab);
+  }, [historical, tab]);
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.allSettled([
+      api<View>("state").then((state) => {
+        if (!cancelled) setView(state);
+      }),
+      api<{ history: RecordRow[] }>("historical").then((archive) => {
+        if (!cancelled) setArchive(archive.history);
+      }),
+    ]).then((results) => {
+      if (!cancelled) {
+        setBusy(false);
+        const failure = results.find((r) => r.status === "rejected");
+        if (failure?.status === "rejected") {
+          setError(true);
+          setMessage(String(failure.reason));
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const set = (k: keyof Form, v: string | boolean) => {
     setForm((f) => ({ ...f, [k]: v }));
     setPreview(null);
@@ -270,28 +326,62 @@ export default function App() {
       await fn();
     } catch (e) {
       setError(true);
-      setMessage(e instanceof Error ? e.message : String(e));
+      setPreview(null);
+      const msg = e instanceof Error ? e.message : String(e);
+      if (
+        /wallet identity|wallet changed|reconnect|switch your wallet|mainnet|network change|preprod wallet|verified on Preprod/i.test(
+          msg,
+        )
+      ) {
+        setWallet(null);
+        setWalletName("");
+        setSessionChange(null);
+        setView((v) => (v ? { ...v, role: "Disconnected", change: null } : v));
+        await api<View>("state")
+          .then(setView)
+          .catch(() => {});
+      }
+      setMessage(msg);
     } finally {
       setBusy(false);
     }
   }
-  async function refresh(w = wallet) {
-    const change = w ? await w.getChangeAddress() : null;
-    const next = await api<View>("state", { change });
-    setView(next);
+  const snapshot = (name: string, expected?: string | null) =>
+    walletSnapshot(wallets()[name], expected);
+  async function refresh() {
     setPreview(null);
-    return next;
+    const next = walletName ? await snapshot(walletName, sessionChange) : null;
+    const state = await api<View>(
+      "state",
+      next
+        ? { networkId: next.networkId, change: next.change, utxos: next.utxos }
+        : {},
+    );
+    setView(state);
+    if (next) setWallet(next.w);
+    return state;
   }
   function connect(name: string) {
     void run(async () => {
-      const w = await wallets()[name].enable();
-      if ((await w.getNetworkId()) !== 0)
-        throw Error("Select Preprod in your wallet. Mainnet is not supported.");
-      await refresh(w);
-      setWallet(w);
+      setPreview(null);
+      setWallet(null);
+      setWalletName("");
+      setSessionChange(null);
+      setView((v) => (v ? { ...v, role: "Disconnected", change: null } : v));
+      await api<View>("state").then(setView);
+      if (!name) return;
+      const next = await snapshot(name);
+      const state = await api<View>("state", {
+        networkId: next.networkId,
+        change: next.change,
+        utxos: next.utxos,
+      });
+      setView(state);
+      setWallet(next.w);
       setWalletName(name);
+      setSessionChange(next.change);
       setMessage(
-        "Wallet connected. Verify Preprod in your wallet before signing.",
+        "Wallet UTxOs verified on Preprod. Signing identity is confirmed by transaction witnesses.",
       );
     });
   }
@@ -308,47 +398,66 @@ export default function App() {
   }
   function build(selected: string) {
     void run(async () => {
-      if (!wallet) throw Error("Connect a wallet.");
-      const networkId = await wallet.getNetworkId();
-      const change = await wallet.getChangeAddress();
-      const utxos = await wallet.getUtxos();
-      if (!utxos?.length)
-        throw Error("No available UTxOs: fund your wallet on Preprod.");
-      setPreview({
-        ...(await api<Preview>("prepare", {
-          ...form,
-          operation: selected,
-          networkId,
-          change,
-          utxos,
-        })),
-        walletChange: change,
+      setPreview(null);
+      if (!walletName) throw Error("Connect a wallet.");
+      const { networkId, change, utxos } = await snapshot(
+        walletName,
+        sessionChange,
+      );
+      const next = await api<Preview>("prepare", {
+        ...form,
+        operation: selected,
+        networkId,
+        change,
+        utxos,
       });
+      setPreview({ ...next, walletChange: change });
       setMessage(
-        "Transaction evaluated. Review the fee and sign only if the operation is correct.",
+        "Transaction evaluated. Review the fee and outputs before signing.",
       );
     });
   }
   function submit() {
     void run(async () => {
-      if (!wallet || !preview) throw Error("Build a transaction first.");
-      if ((await wallet.getNetworkId()) !== 0)
-        throw Error("Switch back to Preprod.");
-      if ((await wallet.getChangeAddress()) !== preview.walletChange)
-        throw Error("Wallet changed. Refresh and rebuild.");
-      const witness = await wallet.signTx(preview.cbor, true);
+      if (!walletName || !preview) throw Error("Build a transaction first.");
+      if (Date.now() >= preview.expiresAt)
+        throw Error("Transaction preview expired. Build again.");
+      const { w, networkId, change, utxos } = await snapshot(
+        walletName,
+        preview.walletChange,
+      );
+      await api("preflight", { id: preview.id, networkId, change, utxos });
+      // Check the actual handle again after provider preflight.
+      if (
+        (await w.getNetworkId()) !== 0 ||
+        (await w.getChangeAddress()) !== change
+      )
+        throw Error("Wallet identity or network changed. Reconnect.");
+      const witness = await w.signTx(preview.cbor, true);
+      const after = await snapshot(walletName, preview.walletChange);
+      if (Date.now() >= preview.expiresAt)
+        throw Error(
+          "Transaction preview expired during signing. Not submitted.",
+        );
       const result = await api<{ status: string; txId: string }>("submit", {
         id: preview.id,
         witness,
+        networkId: after.networkId,
+        change: after.change,
+        utxos: after.utxos,
       });
       setPreview(null);
       setMessage(
         result.status +
           " — " +
           result.txId +
-          ". Check confirmation before continuing. Do not resubmit.",
+          ". Check confirmation before continuing, then reconnect your wallet. Do not resubmit.",
       );
-      await refresh();
+      // A just-spent wallet snapshot may be stale; refresh public state without reauthorizing.
+      setWallet(null);
+      setWalletName("");
+      setSessionChange(null);
+      setView(await api<View>("state"));
     });
   }
   function recover() {
@@ -371,7 +480,7 @@ export default function App() {
     !view || !wallet
       ? []
       : ([
-          owner && !view.settings && "launch",
+          view.role === "Prospective Owner" && !view.settings && "launch",
           owner && view.settingsLive && !view.account && "open",
           active && (owner || finance) && "pay",
           active && owner && "deposit",
@@ -418,7 +527,7 @@ export default function App() {
           <p>
             Non-custodial treasury
             <br />
-            v0.1.0 · Frontend MVP
+            v0.1.0a · Frontend MVP
           </p>
         </div>
       </aside>
@@ -457,7 +566,13 @@ export default function App() {
                 onClick={() => {
                   setWallet(null);
                   setWalletName("");
-                  setView(null);
+                  setSessionChange(null);
+                  setView((v) =>
+                    v ? { ...v, role: "Disconnected", change: null } : v,
+                  );
+                  void api<View>("state")
+                    .then(setView)
+                    .catch(() => {});
                   setPreview(null);
                   setMessage("Wallet disconnected.");
                 }}
@@ -472,7 +587,9 @@ export default function App() {
             <div>
               <div className="eyebrow">INSTANCE</div>
               <strong>
-                {historical ? "AGILEFI001" : (view?.instanceId ?? "New demo")}
+                {historical
+                  ? "AGILEFI001"
+                  : (view?.instanceId ?? "Loading instance…")}
               </strong>{" "}
               <span className="status neutral">
                 {historical
@@ -480,7 +597,13 @@ export default function App() {
                   : view?.accountLive
                     ? "LIVE"
                     : view?.account
-                      ? view.history.some(r => r.operation === "CloseAccount" && r.status === "CONFIRMED") ? "CLOSED" : "NO LIVE UTXO"
+                      ? view.history.some(
+                          (r) =>
+                            r.operation === "CloseAccount" &&
+                            r.status === "CONFIRMED",
+                        )
+                        ? "CLOSED"
+                        : "NO LIVE UTXO"
                       : "NEW DEMO"}
               </span>
             </div>
@@ -517,15 +640,27 @@ export default function App() {
               </p>
               <History
                 rows={historical ? archive : (view?.history ?? [])}
+                verified={verified}
                 busy={busy}
                 onVerify={(id) =>
                   void run(async () => {
+                    setVerified((v) => ({ ...v, [id]: "Checking…" }));
                     const result = await api<{
                       status: string;
                       txId: string;
                       block: string;
                       feeLovelace: string;
-                    }>("verify", { txId: id, historical });
+                    }>("verify", { txId: id, historical }).catch((e) => {
+                      setVerified((v) => ({
+                        ...v,
+                        [id]: "Verification failed",
+                      }));
+                      throw e;
+                    });
+                    setVerified((v) => ({
+                      ...v,
+                      [id]: "Verified this session",
+                    }));
                     setMessage(
                       result.status +
                         " on Preprod — " +
@@ -576,8 +711,12 @@ export default function App() {
               </div>
               <section className="panel role">
                 <div>
-                  <div className="section-label">SIGNED-IN ROLE</div>
-                  <h2>{view?.role || "Disconnected"}</h2>
+                  <div className="section-label">WALLET ROLE (PRE-FLIGHT)</div>
+                  <h2>
+                    {view?.role === "Owner"
+                      ? "Owner · deployment match"
+                      : view?.role || "Disconnected"}
+                  </h2>
                   <p className="mono wrap muted">
                     {view?.change ||
                       "Connect Lace or Eternl to sign transactions."}
@@ -714,6 +853,10 @@ export default function App() {
                     </p>
                     <p>
                       Fee: <strong>{ada(preview.feeLovelace)} tADA</strong>
+                      <br />
+                      Ledger validity ends:{" "}
+                      {new Date(preview.validity.until).toISOString()} · slot{" "}
+                      {preview.validity.invalidHereafter}
                     </p>
                     <p className="mono wrap">{preview.txId}</p>
                     <details>

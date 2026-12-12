@@ -2,7 +2,8 @@ import {
   applyParamsToScript, deserializeAddress, deserializeDatum,
   guard, mConStr0, mConStr1, mConStr2, mConStr3, mint, mPubKeyAddress,
   mScriptAddress, networkConfig, output, referenceInput,
-  resolveScriptHash, serializePlutusScript, spend, stringToHex, toMeshUtxo, TxBuilder,
+  resolveScriptHash, serializePlutusScript, spend, stringToHex, toMeshUtxo, TxBuilder, validity,
+  type PartEntry,
   type Data, type DeserializedAddress, type UTxO,
 } from "@meshsdk/core";
 import {
@@ -12,6 +13,26 @@ import {
 
 import { bundledBlueprint, findValidator, LANGUAGE_VERSION, type SeedUtxo } from "./contract.js";
 import { chainTime, PROPOSE_TTL_MS, type SettingsInput } from "./settings.js";
+
+// Opt-in browser deadline; existing CLI callers and explicit proposal timing are unchanged.
+export type AgileFiInput = SettingsInput & { validityUntil?: number };
+function boundedParts(input: AgileFiInput, parts: readonly PartEntry[]): readonly PartEntry[] {
+  if (input.validityUntil === undefined) return parts;
+  const until = input.validityUntil;
+  let found = false;
+  function bound(part: PartEntry): PartEntry {
+    if (Array.isArray(part)) return part.map(bound);
+    if (part && typeof part === "object" && "kind" in part && part.kind === "validity") {
+      found = true;
+      // Preserve the proposal's exact upper bound and the Apply lower bound.
+      return part.until !== undefined || part.invalidHereafter !== undefined
+        ? part : { ...part, until };
+    }
+    return part;
+  }
+  const result = parts.map(bound);
+  return found ? result : [...result, validity({ until })];
+}
 
 const accountToken = stringToHex("account");
 
@@ -133,17 +154,17 @@ function requireFunds(value: Funds) {
   }
 }
 
-function networkId(input: SettingsInput): 0 | 1 {
+function networkId(input: AgileFiInput): 0 | 1 {
   return networkConfig(input.network).networkId === 1 ? 1 : 0;
 }
 
-function identity(script: ReturnType<typeof scriptFor>, tokenName: string, input: SettingsInput) {
+function identity(script: ReturnType<typeof scriptFor>, tokenName: string, input: AgileFiInput) {
   const policyId = resolveScriptHash(script.code, script.version);
   const address = serializePlutusScript(script, undefined, networkId(input)).address;
   return { policyId, address, unit: policyId + tokenName };
 }
 
-async function findState(input: SettingsInput, ref: { address: string; unit: string }) {
+async function findState(input: AgileFiInput, ref: { address: string; unit: string }) {
   const matches = (await input.provider.fetchAddressUTxOs(ref.address, ref.unit)).filter(
     (utxo) => utxo.output.address === ref.address && utxo.output.plutusData &&
       utxo.output.amount.some((asset) => asset.unit === ref.unit && asset.quantity === "1"),
@@ -158,7 +179,7 @@ function keyHash(address: string): string {
   return key;
 }
 
-async function seedFor(builder: TxBuilder, input: SettingsInput) {
+async function seedFor(builder: TxBuilder, input: AgileFiInput) {
   const { utxos } = await builder.readPayer(input.wallet);
   // Keep the smallest ADA-only UTxO free for collateral where possible.
   const seed = utxos.reduce<(typeof utxos)[number] | undefined>((largest, utxo) => {
@@ -174,7 +195,7 @@ export class AgileFiSettings {
   readonly ref;
   private readonly builder: TxBuilder;
 
-  constructor(private readonly input: SettingsInput, readonly deployment: AgileFiSettingsDeployment) {
+  constructor(private readonly input: AgileFiInput, readonly deployment: AgileFiSettingsDeployment) {
     this.script = scriptFor("agilefi_settings.mint", [
       mConStr0([deployment.seed.txHash, deployment.seed.outputIndex]),
       deployment.ownerKeyHash,
@@ -184,7 +205,7 @@ export class AgileFiSettings {
     this.builder = new TxBuilder(input);
   }
 
-  static async launch(input: SettingsInput, policy: AgileFiPolicy, applyDelayMs = 0, reserveLovelace = 5_000_000n) {
+  static async launch(input: AgileFiInput, policy: AgileFiPolicy, applyDelayMs = 0, reserveLovelace = 5_000_000n) {
     if (reserveLovelace <= 0n) throw new Error("Settings reserve must be positive");
     if (!Number.isSafeInteger(applyDelayMs) || applyDelayMs < 0) throw new Error("Invalid Settings delay");
     const builder = new TxBuilder(input);
@@ -194,14 +215,14 @@ export class AgileFiSettings {
       seed: { txHash: seed.txHash, outputIndex: seed.outputIndex },
       ownerKeyHash, applyDelayMs,
     });
-    const built = await builder.build(launchParts({
+    const built = await builder.build(boundedParts(input, launchParts({
       script: settings.script,
       seedUtxo: toMeshUtxo(seed),
       datum: { current: encodeAgileFiPolicy(policy), next: null, nextApply: null },
       applyAuth: { kind: "key", hash: ownerKeyHash },
       networkId: networkId(input),
       minUtxoLovelace: reserveLovelace,
-    }), { payer: input.wallet });
+    })), { payer: input.wallet });
     return { settings, built };
   }
 
@@ -239,19 +260,19 @@ export class AgileFiSettings {
 
   async apply() {
     const { utxo, datum } = await this.fetch();
-    return this.builder.build(applyParts({
+    return this.builder.build(boundedParts(this.input, applyParts({
       script: this.script, settingsUtxo: utxo, datum,
       validFrom: await chainTime(this.input.provider),
       applyAuth: { kind: "key", hash: this.deployment.ownerKeyHash },
-    }), { payer: this.input.wallet });
+    })), { payer: this.input.wallet });
   }
 
   async close() {
     const { utxo } = await this.fetch();
-    return this.builder.build(closeParts({
+    return this.builder.build(boundedParts(this.input, closeParts({
       script: this.script, settingsUtxo: utxo,
       applyAuth: { kind: "key", hash: this.deployment.ownerKeyHash },
-    }), { payer: this.input.wallet });
+    })), { payer: this.input.wallet });
   }
 }
 
@@ -261,7 +282,7 @@ export class AgileFiAccount {
   private readonly settings: AgileFiSettings;
   private readonly builder: TxBuilder;
 
-  constructor(private readonly input: SettingsInput, readonly deployment: AgileFiAccountDeployment) {
+  constructor(private readonly input: AgileFiInput, readonly deployment: AgileFiAccountDeployment) {
     this.settings = new AgileFiSettings(input, deployment.settings);
     this.script = scriptFor("agilefi_account.mint", [
       mConStr0([deployment.seed.txHash, deployment.seed.outputIndex]),
@@ -273,7 +294,7 @@ export class AgileFiAccount {
     this.builder = new TxBuilder(input);
   }
 
-  static async open(input: SettingsInput, settings: AgileFiSettingsDeployment, funds: Funds) {
+  static async open(input: AgileFiInput, settings: AgileFiSettingsDeployment, funds: Funds) {
     requireFunds(funds);
     const recoveryAddress = await input.wallet.getChangeAddress();
     const ownerKeyHash = keyHash(recoveryAddress);
@@ -287,7 +308,7 @@ export class AgileFiAccount {
       ownerKeyHash, recoveryAddress, settings,
     });
     const { utxo } = await account.settings.fetch();
-    const built = await builder.build([
+    const built = await builder.build(boundedParts(input, [
       guard.pubKey({ keyHash: account.deployment.ownerKeyHash }),
       spend.pubKey({ utxo: seed }),
       referenceInput({ utxo }),
@@ -297,7 +318,7 @@ export class AgileFiAccount {
         redeemer: { data: (tx) => mConStr0([tx.output("account")]) },
       }),
       account.continuation({ ...funds, [account.ref.unit]: 1n }, 0n),
-    ], { payer: input.wallet });
+    ]), { payer: input.wallet });
     return { account, built };
   }
 
@@ -320,14 +341,14 @@ export class AgileFiAccount {
     const { utxo, funds, financeSpent } = await this.fetch();
     const settings = await this.settings.fetch();
     for (const [unit, amount] of Object.entries(added)) funds[unit] = (funds[unit] ?? 0n) + amount;
-    return this.builder.build([
+    return this.builder.build(boundedParts(this.input, [
       guard.pubKey({ keyHash: this.deployment.ownerKeyHash }),
       referenceInput({ utxo: settings.utxo }),
       spend.plutus({
         utxo, script: this.script, redeemer: { data: (tx) => mConStr0([tx.output("account")]) },
       }),
       this.continuation(funds, financeSpent),
-    ], { payer: this.input.wallet });
+    ]), { payer: this.input.wallet });
   }
 
   async pay(role: "owner" | "finance", supplier: string, lovelace: bigint) {
@@ -336,7 +357,7 @@ export class AgileFiAccount {
     const settings = await this.settings.fetch();
     const delegated = role === "finance";
     funds.lovelace -= lovelace;
-    return this.builder.build([
+    return this.builder.build(boundedParts(this.input, [
       guard.pubKey({ keyHash: delegated ? keyHash(await this.input.wallet.getChangeAddress()) : this.deployment.ownerKeyHash }),
       referenceInput({ utxo: settings.utxo }),
       spend.plutus({
@@ -348,7 +369,7 @@ export class AgileFiAccount {
       }),
       this.continuation(funds, delegated ? financeSpent + lovelace : financeSpent),
       output({ address: supplier, value: { lovelace }, label: "supplier" }),
-    ], { payer: this.input.wallet });
+    ]), { payer: this.input.wallet });
   }
 
   async close(topUp = 0n) {
@@ -356,13 +377,13 @@ export class AgileFiAccount {
     const { utxo, funds } = await this.fetch();
     delete funds[this.ref.unit];
     funds.lovelace = (funds.lovelace ?? 0n) + topUp;
-    return this.builder.build([
+    return this.builder.build(boundedParts(this.input, [
       guard.pubKey({ keyHash: this.deployment.ownerKeyHash }),
       spend.plutus({
         utxo, script: this.script, redeemer: { data: (tx) => mConStr3([tx.output("recovery")]) },
       }),
       mint.plutus({ script: this.script, assets: { [accountToken]: -1n }, redeemer: { data: mConStr1([]) } }),
       output({ address: this.deployment.recoveryAddress, value: funds, label: "recovery" }),
-    ], { payer: this.input.wallet });
+    ]), { payer: this.input.wallet });
   }
 }

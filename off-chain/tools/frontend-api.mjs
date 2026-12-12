@@ -27,6 +27,7 @@ import {
   saveAgileFiSettingsDeployment,
   saveAgileFiDeployment,
 } from "../dist/agilefi-deployment.js";
+import { chainTime } from "../dist/settings.js";
 import { AgileFiAccount, AgileFiSettings } from "../dist/agilefi.js";
 import { KoiosProvider } from "../dist/koios-provider.js";
 import { getKoiosApiToken, redactKoiosError } from "../dist/koios-auth.js";
@@ -144,17 +145,40 @@ function recordsIn(dir) {
     .sort()
     .map((n) => read(join(dir, n)));
 }
-function historyRow(r) {
+export function historyRow(r) {
+  const before = r.stateBefore,
+    after = r.stateAfter;
+  const reserve = after?.settings?.utxo?.amount?.find(
+    (a) => a.unit === "lovelace",
+  )?.quantity;
+  const initial = after?.account?.utxo?.amount?.find(
+    (a) => a.unit === "lovelace",
+  )?.quantity;
+  const amount =
+    r.transaction?.amountLovelace ??
+    (r.operation === "SettingsLaunch"
+      ? reserve
+      : r.operation === "OpenAccount"
+        ? initial
+        : r.operation === "CloseAccount"
+          ? before?.accountBalanceLovelace
+          : r.operation === "SettingsClose"
+            ? before?.settingsReserveLovelace
+            : undefined);
   return {
     operation: r.operation,
     status: r.status,
     actor: r.actor?.role ?? r.actor,
     txId: r.transaction?.id,
     feeLovelace: r.transaction?.feeLovelace,
-    amountLovelace: r.transaction?.amountLovelace,
+    amountLovelace: amount,
+    rejectionReason:
+      r.status === "REJECTED"
+        ? r.history?.findLast((h) => h.status === "REJECTED")?.note
+        : undefined,
     supplierAddress: r.transaction?.supplierAddress,
     mode: r.mode,
-    source: r.status === "CONFIRMED" ? "Indexed evidence" : "Local record",
+    source: r.status === "CONFIRMED" ? "Archived confirmation" : "Local record",
     at: r.confirmedAt ?? r.recordedAt,
     testId: r.testId,
   };
@@ -217,6 +241,7 @@ export function createFrontendApi(options = {}) {
         amountLovelace: p.amountLovelace,
         supplierAddress: p.supplierAddress,
         expectedOutputs: p.outputs,
+        validity: p.validity,
       },
       status: "PENDING",
     });
@@ -300,11 +325,13 @@ export function createFrontendApi(options = {}) {
     const spent = a?.financeSpent ?? 0n;
     const role = !change
       ? "Disconnected"
-      : !settings || paymentKey(change) === settings.deployment.ownerKeyHash
-        ? "Owner"
-        : paymentKey(change) === current?.financeKeyHash
-          ? "Finance"
-          : "Unauthorized";
+      : !settings
+        ? "Prospective Owner"
+        : paymentKey(change) === settings.deployment.ownerKeyHash
+          ? "Owner"
+          : paymentKey(change) === current?.financeKeyHash
+            ? "Finance"
+            : "Unauthorized";
     return {
       network,
       instanceId,
@@ -329,32 +356,114 @@ export function createFrontendApi(options = {}) {
       history: journal(),
     };
   }
+  // CIP-30 network ID 0 covers all testnets. Require wallet UTxOs corroborated
+  // by the configured Preprod provider; an empty wallet cannot prove the network.
+  async function checkWallet(form) {
+    try {
+      return await verifyWalletSnapshot(form);
+    } catch (error) {
+      throw Error(
+        "Reconnect a verified Preprod wallet: " +
+          redactKoiosError(error?.message ?? "Wallet verification failed"),
+      );
+    }
+  }
+  async function verifyWalletSnapshot(form) {
+    if (form.networkId !== 0)
+      throw Error("Switch your wallet to Preprod. Mainnet is disabled.");
+    const change = address(form.change);
+    paymentKey(change);
+    if (
+      !Array.isArray(form.utxos) ||
+      !form.utxos.length ||
+      form.utxos.length > 500 ||
+      !form.utxos.every((u) => typeof u === "string" && hex.test(u))
+    )
+      throw Error(
+        "Cannot verify Preprod wallet: no valid UTxOs. Reconnect a funded Preprod wallet.",
+      );
+    const supplied = form.utxos.map(toMeshUtxo);
+    const amount = (u) =>
+      encode(u.output.amount.map((a) => [a.unit, a.quantity]).sort());
+    for (const addr of new Set(supplied.map((u) => u.output.address))) {
+      const live = await provider.fetchAddressUTxOs(addr);
+      if (
+        supplied
+          .filter((u) => u.output.address === addr)
+          .some(
+            (u) =>
+              !live.some(
+                (v) =>
+                  v.input.txHash === u.input.txHash &&
+                  v.input.outputIndex === u.input.outputIndex &&
+                  v.output.address === u.output.address &&
+                  amount(v) === amount(u),
+              ),
+          )
+      )
+        throw Error(
+          "Wallet UTxOs could not be verified on Preprod. Check Preview/Preprod and reconnect.",
+        );
+    }
+    return change;
+  }
+  async function checkBuilt(built) {
+    const selected = [
+      ...built.inputs,
+      ...(built.collateral?.inputs ?? []),
+      ...(built.referenceInputs ?? []),
+    ];
+    for (const addr of new Set(selected.map((u) => u.address))) {
+      const live = await provider.fetchAddressUTxOs(addr);
+      if (
+        selected
+          .filter((u) => u.address === addr)
+          .some(
+            (u) =>
+              !live.some(
+                (v) =>
+                  v.input.txHash === u.txHash &&
+                  v.input.outputIndex === u.outputIndex,
+              ),
+          )
+      )
+        throw Error(
+          "Selected or reference input is no longer live on Preprod. Refresh and rebuild.",
+        );
+    }
+  }
+
   async function prepare(form) {
     if (pending())
       throw Error(
         "An unresolved submission exists. Recover it before building another transaction.",
       );
-    if (form.networkId !== 0)
-      throw Error("Switch your wallet to Preprod. Mainnet is disabled.");
-    const change = address(form.change);
-    if (
-      !Array.isArray(form.utxos) ||
-      form.utxos.length > 500 ||
-      !form.utxos.every((u) => typeof u === "string" && hex.test(u))
-    )
-      throw Error("Wallet returned invalid UTxOs.");
+    prepared.clear();
+    const change = await checkWallet(form);
+    const chainNow = await chainTime(provider);
+    if (!Number.isSafeInteger(chainNow) || chainNow <= 0)
+      throw Error("Cannot read Preprod chain time.");
     const wallet = {
       getChangeAddress: async () => change,
       getUtxos: async () => form.utxos.map(toMeshUtxo),
       getNetworkId: async () => 0,
     };
-    const input = { provider, wallet, network },
+    const input = {
+        provider,
+        wallet,
+        network,
+        validityUntil: chainNow + 180000,
+      },
       saved = readStore(),
       { settings, account } = restore(saved, input),
       view = await state(change);
     const op = form.operation,
       owner = view.role === "Owner";
-    if (op !== "pay" && !owner)
+    if (
+      op !== "pay" &&
+      !owner &&
+      !(op === "launch" && view.role === "Prospective Owner")
+    )
       throw Error("Only Owner can perform this operation.");
     let built, created;
     if (op === "launch") {
@@ -432,25 +541,18 @@ export function createFrontendApi(options = {}) {
     }));
     // CIP-30 distinguishes Mainnet from testnets, not Preprod from Preview.
     // Verify selected inputs against the Preprod provider before asking for a signature.
-    const selected = [...built.inputs, ...(built.collateral?.inputs ?? [])];
-    for (const addr of new Set(selected.map((u) => u.address))) {
-      const liveInputs = await provider.fetchAddressUTxOs(addr);
-      if (
-        selected
-          .filter((u) => u.address === addr)
-          .some(
-            (u) =>
-              !liveInputs.some(
-                (v) =>
-                  v.input.txHash === u.txHash &&
-                  v.input.outputIndex === u.outputIndex,
-              ),
-          )
-      )
-        throw Error(
-          "Selected input is not live on Preprod. Check network or refresh wallet.",
-        );
-    }
+    await checkBuilt(built);
+    const ledgerUntil = built.validity?.until;
+    const ledgerSlot = built.validity?.invalidHereafter;
+    if (
+      !Number.isSafeInteger(ledgerUntil) ||
+      !Number.isSafeInteger(ledgerSlot) ||
+      ledgerUntil <= (await chainTime(provider)) ||
+      ledgerUntil <= Date.now()
+    )
+      throw Error(
+        "Unsigned transaction has no usable finite validity interval.",
+      );
     // Verify requested intent against the evaluated unsigned output set.
     const byLabel = (label) => built.outputs.filter((o) => o.label === label);
     if (op === "pay") {
@@ -488,6 +590,8 @@ export function createFrontendApi(options = {}) {
       expectedOutputs,
       amountLovelace,
       supplierAddress,
+      validity: built.validity,
+      expiresAt: Math.min(Date.now() + 120000, ledgerUntil),
     };
     const dryPath = createTransactionRecord({
       recordsRoot,
@@ -510,10 +614,17 @@ export function createFrontendApi(options = {}) {
         amountLovelace,
         supplierAddress,
         expectedOutputs,
+        validity: built.validity,
       },
     });
     preview.dryRunId = readTransactionRecord(dryPath).recordId;
-    prepared.set(id, { built, preview, created, expires: Date.now() + 120000 });
+    prepared.set(id, {
+      built,
+      preview,
+      created,
+      change,
+      expires: preview.expiresAt,
+    });
     return preview;
   }
   async function verifyPending() {
@@ -613,16 +724,43 @@ export function createFrontendApi(options = {}) {
     setPending(null);
     return { status: "CONFIRMED", txId: p.txId };
   }
-  async function submit(form) {
+  async function revalidate(form) {
     if (pending()) throw Error("Recover the unresolved transaction first.");
     const item = prepared.get(form.id);
-    if (!item || Date.now() > item.expires)
-      throw Error("Transaction preview expired. Build it again.");
+    try {
+      if (!item || Date.now() >= item.expires)
+        throw Error("Transaction preview expired. Build it again.");
+      const change = await checkWallet(form);
+      if (change !== item.change)
+        throw Error("Wallet identity changed. Refresh and rebuild.");
+      const current = await state(change);
+      if (current.role !== item.preview.actor)
+        throw Error("Wallet authorization changed. Refresh and rebuild.");
+      await checkBuilt(item.built);
+      if (
+        (await chainTime(provider)) >= item.preview.validity.until ||
+        Date.now() >= item.expires
+      )
+        throw Error("Transaction validity expired. Build it again.");
+      if (prepared.get(form.id) !== item)
+        throw Error("Transaction preview was invalidated. Build it again.");
+      return item;
+    } catch (error) {
+      prepared.delete(form.id);
+      throw error;
+    }
+  }
+  async function submit(form) {
+    const item = await revalidate(form);
     if (typeof form.witness !== "string" || !hex.test(form.witness))
       throw Error("Invalid wallet witness.");
     await item.built.addWitnesses(form.witness);
     if (!item.built.signedTx)
       throw Error("Required wallet signatures are missing.");
+    if (Date.now() >= item.expires || prepared.get(form.id) !== item) {
+      prepared.delete(form.id);
+      throw Error("Transaction preview expired.");
+    }
     prepared.delete(form.id);
     // Persist before broadcast; never retry, even if provider response is lost.
     const { preview, built, created } = item;
@@ -636,6 +774,7 @@ export function createFrontendApi(options = {}) {
       };
     });
     const p = {
+      validity: preview.validity,
       txId: preview.txId,
       operation: preview.operation,
       actor: preview.actor,
@@ -681,7 +820,12 @@ export function createFrontendApi(options = {}) {
           ),
         ).map(historyRow),
       };
-    if (route === "state") return state(body.change);
+    if (route === "state") {
+      prepared.clear();
+      if (!body.change) return state(null);
+      await checkWallet(body);
+      return state(body.change);
+    }
     if (route === "verify") {
       if (!hash.test(body.txId)) throw Error("Invalid transaction ID.");
       const source =
@@ -712,6 +856,10 @@ export function createFrontendApi(options = {}) {
     busy = true;
     try {
       if (route === "prepare") return await prepare(body);
+      if (route === "preflight") {
+        await revalidate(body);
+        return { status: "READY" };
+      }
       if (route === "submit") return await submit(body);
       if (route === "recover") return await verifyPending();
       throw Error("Unknown API route.");
@@ -744,7 +892,8 @@ export function createFrontendApi(options = {}) {
       const route = req.url.split("?")[0].slice("/api/agilefi/".length);
       const payload = JSON.parse(body || "{}");
       const fields = {
-        state: ["change"],
+        state: ["change", "networkId", "utxos"],
+        preflight: ["id", "change", "networkId", "utxos"],
         historical: [],
         verify: ["txId", "historical"],
         prepare: [
@@ -760,7 +909,7 @@ export function createFrontendApi(options = {}) {
           "change",
           "utxos",
         ],
-        submit: ["id", "witness"],
+        submit: ["id", "witness", "change", "networkId", "utxos"],
         recover: [],
       };
       if (

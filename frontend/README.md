@@ -41,3 +41,31 @@ just test-frontend
 ```
 
 Runs TypeScript/Vite build, ESLint and Node integration tests against synthetic wallets and the Mesh local evaluator; no network submits. The fixture covers full Settings/Account lifecycle, authorization preflight, signing, archive records and restart recovery. Actual Lace/Eternl and real Preprod demonstration require manual verification.
+
+## Review V targeted corrections
+
+Refresh, build, preflight, and submission reacquire wallet identity and verify the
+wallet UTxOs against Koios Preprod. CIP-30 network ID 0 alone does not distinguish
+Preview from Preprod. An empty, inconsistent, unsupported or unverified wallet is
+blocked; reconnect a funded Preprod wallet. Role presentation is prospective
+before Settings launch and deployment/policy-based afterwards. Wallet witnesses
+remain authoritative for signing; preflight is not a cryptographic login.
+
+Every frontend-built transaction has a finite ledger upper validity slot (up to
+180 seconds from the observed chain tip, preserving the existing proposal
+window). Apply also retains its required lower bound. The UI preview expires
+after at most 120 seconds or at the ledger deadline, whichever is earlier. The API
+rechecks identity, role, inputs, reference inputs, collateral and time before
+signing and submission. An uncertain submission remains recoverable without retry.
+
+Reload restores the last screen and fetches the public instance and archive; it
+does not restore a signing session. After submission, check confirmation and
+reconnect before another operation. Historical Explorer distinguishes archived
+confirmation from live verification, shows record counts and available amounts,
+and displays recorded rejection notes. No operation is sent by restoring a screen.
+
+Run `just test-frontend` before manual testing. UI-13, UI-14B, UI-15 and UI-16
+require actual wallet/connector re-verification in the browser. A connector
+returning stale network/UTxO data even after re-enabling cannot be independently
+trusted solely from CIP-30; the ledger evidence check does not identify the
+wallet application's selected UI network if the connector misreports it.
