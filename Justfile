@@ -47,6 +47,9 @@ test-frontend: build-off-chain build-frontend
 dev-frontend: build-off-chain frontend-install
     @cd frontend && npm run dev
 
+# Required hackathon entry point; reuse the existing local server recipe.
+frontend: dev-frontend
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'

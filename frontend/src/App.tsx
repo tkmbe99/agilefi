@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import "./App.css";
 
 import {
@@ -77,11 +77,11 @@ type Form = {
 };
 const emptyForm: Form = {
   operation: "launch",
-  amount: "100",
+  amount: "",
   supplier: "",
   finance: "",
   suppliers: "",
-  budget: "30",
+  budget: "",
   topUp: "0",
   confirmClose: false,
 };
@@ -111,6 +111,9 @@ const names: Record<string, string> = {
   Propose: "Propose policy",
   Apply: "Apply policy",
   CloseSettings: "Close Settings",
+  SettingsClose: "Close Settings",
+  SettingsPropose: "Propose policy",
+  SettingsApply: "Apply policy",
   CloseAccount: "Recover Account",
   launch: "Create Settings",
   open: "Open Account",
@@ -142,7 +145,7 @@ function PolicyCard({
 }) {
   return (
     <section className="panel">
-      <div className="section-label">{title}</div>
+      <h2>{title}</h2>
       {policy ? (
         <>
           <div className="policy-value">
@@ -172,96 +175,236 @@ function PolicyCard({
     </section>
   );
 }
+type Page =
+  | "dashboard"
+  | "account"
+  | "payments"
+  | "policies"
+  | "history"
+  | "historical";
+const pages: [Page, string][] = [
+  ["dashboard", "Overview"],
+  ["account", "Business account"],
+  ["payments", "Payments"],
+  ["policies", "Financial policies"],
+  ["history", "Transaction history"],
+  ["historical", "Historical evidence"],
+];
 function History({
   rows,
   verified,
   onVerify,
   busy,
+  compact = false,
 }: {
   rows: RecordRow[];
   verified: Record<string, string>;
   onVerify: (id: string) => void;
   busy: boolean;
+  compact?: boolean;
 }) {
-  if (!rows.length) return <p className="muted">No records available.</p>;
+  const [status, setStatus] = useState("All"),
+    [actor, setActor] = useState("All"),
+    [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const sorted = [...rows].reverse();
+  const filtered = compact
+    ? sorted.slice(0, 3)
+    : sorted.filter(
+        (r) =>
+          (status === "All" || r.status === status) &&
+          (actor === "All" || r.actor === actor) &&
+          [
+            names[r.operation] || r.operation,
+            r.txId,
+            r.testId,
+            r.at,
+            r.supplierAddress,
+          ].some((v) =>
+            String(v ?? "")
+              .toLowerCase()
+              .includes(query.toLowerCase()),
+          ),
+      );
   return (
-    <div className="table-scroll">
-      <p className="muted">
-        {rows.length} records ·{" "}
-        {rows.filter((r) => r.status === "CONFIRMED").length} confirmed ·{" "}
-        {rows.filter((r) => r.status === "REJECTED").length} locally rejected
-      </p>
-      <table>
-        <thead>
-          <tr>
-            <th>Operation</th>
-            <th>Actor</th>
-            <th>Status</th>
-            <th>Evidence</th>
-            <th>Amount (tADA)</th>
-            <th>Fee (tADA)</th>
-            <th>Transaction</th>
-            <th>Verify</th>
-          </tr>
-        </thead>
-        <tbody>
-          {[...rows].reverse().map((r, i) => (
-            <tr key={(r.txId || "local") + "-" + i}>
-              <td>
-                {r.testId && <small>{r.testId} · </small>}
-                {names[r.operation] || r.operation}
-              </td>
-              <td>{r.actor}</td>
-              <td>
-                <span
-                  className={
-                    "status " + (r.status === "CONFIRMED" ? "green" : "neutral")
-                  }
-                >
-                  {r.status === "REJECTED" ? "REJECTED LOCALLY" : r.status}
-                </span>
-                {r.rejectionReason && (
-                  <details>
-                    <summary>Reason</summary>
-                    <small>{r.rejectionReason}</small>
-                  </details>
-                )}
-              </td>
-              <td>{r.source || "Local record"}</td>
-              <td title={r.supplierAddress}>{ada(r.amountLovelace)}</td>
-              <td>
-                {r.mode === "dry-run" ? "est. " : ""}
-                {ada(r.feeLovelace)}
-              </td>
-              <td>
-                {r.mode === "dry-run" ? (
-                  <span title={r.txId}>Not broadcast</span>
-                ) : r.txId ? (
-                  <a href={explorer(r.txId)} target="_blank" rel="noreferrer">
-                    {r.txId.slice(0, 12)}… ↗
-                  </a>
-                ) : (
-                  "Not submitted"
-                )}
-              </td>
-              <td>
-                {r.txId && r.status === "CONFIRMED" && (
-                  <button
-                    className="ghost mini"
-                    disabled={busy}
-                    onClick={() => onVerify(r.txId!)}
-                  >
-                    {verified[r.txId] ? "Verify again" : "Verify"}
-                  </button>
-                )}
-                {r.txId && verified[r.txId] && (
-                  <small className="muted"> {verified[r.txId]}</small>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="history">
+      {!compact && (
+        <>
+          <p className="muted">
+            {rows.length} records ·{" "}
+            {rows.filter((r) => r.status === "CONFIRMED").length} confirmed ·{" "}
+            {rows.filter((r) => r.status === "REJECTED").length} locally
+            rejected
+          </p>
+          <div className="filters">
+            <label>
+              Status
+              <select
+                aria-label="Status"
+value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option>All</option>
+                {[...new Set(rows.map((r) => r.status))].map((v) => (
+                  <option key={v} value={v}>
+                    {v === "REJECTED" ? "Rejected locally" : v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Actor
+              <select aria-label="Actor"
+value={actor} onChange={(e) => setActor(e.target.value)}>
+                <option>All</option>
+                {[...new Set(rows.map((r) => r.actor))].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Search
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Operation, date, TxID…"
+              />
+            </label>
+          </div>
+        </>
+      )}
+      {!filtered.length ? (
+        <p className="muted">
+          No records available{rows.length ? " for these filters" : ""}.
+        </p>
+      ) : (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Date (UTC)</th>
+                <th>Operation</th>
+                <th>Actor / status</th>
+                <th>Amount (tADA)</th>
+                <th>Fee (tADA)</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r, i) => {
+                const id = [r.txId, r.testId, r.at, r.operation, i].join(":");
+                return (
+                  <Fragment key={id}>
+                    <tr>
+                      <td data-label="Date">
+                        {r.at ? (
+                          <time dateTime={r.at}>
+                            {r.at
+                              .replace("T", " ")
+                              .replace(/\.\d+Z$/, "")
+                              .replace(/Z$/, "")}
+                          </time>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td data-label="Operation">
+                        {r.testId && <small>{r.testId} · </small>}
+                        {names[r.operation] || r.operation}
+                      </td>
+                      <td data-label="Actor / status">
+                        {r.actor}{" "}
+                        <span
+                          className={
+                            "status " +
+                            (r.status === "CONFIRMED" ? "green" : "neutral")
+                          }
+                        >
+                          {r.status === "REJECTED"
+                            ? "REJECTED LOCALLY"
+                            : r.status}
+                        </span>
+                      </td>
+                      <td data-label="Amount">{ada(r.amountLovelace)}</td>
+                      <td data-label="Fee">
+                        {r.mode === "dry-run" ? "est. " : ""}
+                        {ada(r.feeLovelace)}
+                      </td>
+                      <td data-label="Details">
+                        <button
+                          className="ghost mini"
+                          aria-expanded={expanded === id}
+                          onClick={() =>
+                            setExpanded(expanded === id ? null : id)
+                          }
+                        >
+                          {expanded === id ? "Hide" : "View"}
+                        </button>
+                        {r.txId && verified[r.txId] && (
+                          <small className="muted wrap">
+                            {verified[r.txId]}
+                          </small>
+                        )}
+                      </td>
+                    </tr>
+                    {expanded === id && (
+                      <tr className="detail-row">
+                        <td colSpan={6}>
+                          <div className="record-details">
+                            <p>
+                              <strong>Evidence:</strong>{" "}
+                              {r.source || "Local record"}
+                            </p>
+                            {r.rejectionReason && (
+                              <p className="wrap">
+                                <strong>Rejection reason:</strong>{" "}
+                                {r.rejectionReason}
+                              </p>
+                            )}
+                            {r.supplierAddress && (
+                              <p className="mono wrap">
+                                Supplier: {r.supplierAddress}
+                              </p>
+                            )}
+                            {r.txId && (
+                              <p className="mono wrap">TxID: {r.txId}</p>
+                            )}
+                            {r.mode === "dry-run" ? (
+                              <p>Not broadcast</p>
+                            ) : r.txId ? (
+                              <a
+                                href={explorer(r.txId)}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Cardanoscan ↗
+                              </a>
+                            ) : (
+                              <p>Not submitted</p>
+                            )}
+                            {r.txId && r.status === "CONFIRMED" && (
+                              <button
+                                className="ghost mini"
+                                disabled={busy}
+                                onClick={() => onVerify(r.txId!)}
+                              >
+                                {verified[r.txId] ? "Verify again" : "Verify"}
+                              </button>
+                            )}
+                            {r.txId && verified[r.txId] && (
+                              <p className="muted wrap">{verified[r.txId]}</p>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
@@ -276,21 +419,18 @@ export default function App() {
     );
   const [busy, setBusy] = useState(true),
     [error, setError] = useState(false);
-  const [tab, setTab] = useState<"dashboard" | "history">(() =>
-      sessionStorage.getItem("agilefi.screen") === "dashboard" ||
-      !sessionStorage.getItem("agilefi.screen")
-        ? "dashboard"
-        : "history",
-    ),
-    [historical, setHistorical] = useState(
-      () => sessionStorage.getItem("agilefi.screen") === "historical",
-    );
+  const [tab, setTab] = useState<Page>(() => {
+    const saved = sessionStorage.getItem("agilefi.screen");
+    return pages.some(([id]) => id === saved) ? (saved as Page) : "dashboard";
+  });
+  const historical = tab === "historical";
   const [sessionChange, setSessionChange] = useState<string | null>(null);
   const [archive, setArchive] = useState<RecordRow[]>([]);
   const [verified, setVerified] = useState<Record<string, string>>({});
   useEffect(() => {
-    sessionStorage.setItem("agilefi.screen", historical ? "historical" : tab);
-  }, [historical, tab]);
+    sessionStorage.setItem("agilefi.screen", tab);
+    document.querySelector("main")?.scrollTo({ top: 0 });
+  }, [tab]);
   useEffect(() => {
     let cancelled = false;
     void Promise.allSettled([
@@ -389,8 +529,8 @@ export default function App() {
     void run(async () => {
       const result = await api<{ history: RecordRow[] }>("historical");
       setArchive(result.history);
-      setHistorical(true);
-      setTab("history");
+      setPreview(null);
+      setTab("historical");
       setMessage(
         "AGILEFI001 is closed and read-only. These are archived test records.",
       );
@@ -489,8 +629,297 @@ export default function App() {
           owner && view.settingsLive && "close-settings",
           owner && view.accountLive && "close-account",
         ].filter(Boolean) as string[]);
-  const operation = ops.includes(form.operation) ? form.operation : ops[0];
+  const pageOps = ops.filter((op) =>
+    tab === "payments"
+      ? op === "pay"
+      : tab === "policies"
+        ? ["propose", "apply", "close-settings"].includes(op)
+        : tab === "account"
+          ? ["launch", "open", "deposit", "close-account"].includes(op)
+          : false,
+  );
+  const operation = pageOps.includes(form.operation)
+    ? form.operation
+    : (pageOps[0] ?? "");
   const policyOp = operation === "launch" || operation === "propose";
+  const closed =
+    !!view?.account &&
+    !view.accountLive &&
+    view.history.some(
+      (r) => r.operation === "CloseAccount" && r.status === "CONFIRMED",
+    );
+  const newAccount = !!view && !view.account;
+  const navigate = (page: Page) => {
+    if (busy) return;
+    setPreview(null);
+    setForm((f) => ({ ...f, confirmClose: false }));
+    setError(false);
+    setMessage("");
+    if (page === "historical") loadHistorical();
+    else setTab(page);
+  };
+  const onVerify = (id: string) =>
+    void run(async () => {
+      setVerified((v) => ({ ...v, [id]: "Checking…" }));
+      const result = await api<{
+        status: string;
+        txId: string;
+        block: string;
+        feeLovelace: string;
+      }>("verify", { txId: id, historical }).catch((e) => {
+        setVerified((v) => ({ ...v, [id]: "Verification failed" }));
+        throw e;
+      });
+      setVerified((v) => ({ ...v, [id]: "Verified this session" }));
+      setMessage(
+        result.status +
+          " on Preprod — " +
+          result.txId +
+          " · fee " +
+          ada(result.feeLovelace) +
+          " tADA.",
+      );
+    });
+  const budget = view?.current ? BigInt(view.current.budgetLovelace) : 0n;
+  const spent = view ? BigInt(view.spentLovelace) : 0n;
+  const percent =
+    budget > 0n
+      ? Number((spent * 100n) / budget > 100n ? 100n : (spent * 100n) / budget)
+      : spent > 0n
+        ? 100
+        : 0;
+  const budgetCard = (
+    <section className="panel">
+      <div className="row">
+        <h2>Finance spending budget</h2>
+        <strong>
+          {view?.current && view.accountLive
+            ? ada(view.spentLovelace) +
+              " / " +
+              ada(view.current.budgetLovelace) +
+              " tADA"
+            : "Unavailable"}
+        </strong>
+      </div>
+      {view?.current && view.accountLive && (
+        <>
+          <div
+            className="progress"
+            role="progressbar"
+            aria-label="Finance budget used"
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <span style={{ width: percent + "%" }} />
+          </div>
+          <div className="row">
+            <span>
+              {percent}% of limit used
+              {spent > budget ? " · limit exceeded" : ""}
+            </span>
+            <strong>{ada(view.remainingLovelace)} tADA remaining</strong>
+          </div>
+        </>
+      )}
+      <p className="muted">
+        Finance payments consume the cumulative budget; Owner payments do not.
+        Both roles must use authorized suppliers.
+      </p>
+    </section>
+  );
+  const operationPanel = (
+    <section className="panel operation-panel">
+      <h2>
+        {operation
+          ? names[operation]
+          : tab === "account"
+            ? "Account operations"
+            : tab === "payments"
+              ? "Pay supplier"
+              : "Policy operations"}
+      </h2>
+      {!pageOps.length ? (
+        <p className="muted">
+          Connect an authorized wallet and refresh the live state to enable
+          operations.
+        </p>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void build(operation);
+          }}
+        >
+          <label hidden={pageOps.length === 1}>
+            Operation
+            <select
+              aria-label="Operation"
+value={operation}
+              onChange={(e) => {
+                set("operation", e.target.value);
+                set("confirmClose", false);
+              }}
+            >
+              {pageOps.map((o) => (
+                <option key={o} value={o}>
+                  {names[o]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {policyOp && (
+            <>
+              <label>
+                Finance payment address (empty to revoke)
+                <input
+                  value={form.finance}
+                  onChange={(e) => set("finance", e.target.value)}
+                  placeholder="addr_test1…"
+                />
+              </label>
+              <label>
+                Supplier addresses (one per line)
+                <textarea
+                  value={form.suppliers}
+                  onChange={(e) => set("suppliers", e.target.value)}
+                  placeholder="addr_test1…"
+                />
+              </label>
+              <label>
+                Finance cumulative budget (tADA)
+                <input
+                  value={form.budget}
+                  onChange={(e) => set("budget", e.target.value)}
+                  inputMode="decimal"
+                />
+              </label>
+            </>
+          )}
+          {["open", "pay", "deposit"].includes(operation) && (
+            <label>
+              Amount (tADA)
+              <input
+                value={form.amount}
+                onChange={(e) => set("amount", e.target.value)}
+                inputMode="decimal"
+              />
+            </label>
+          )}
+          {operation === "pay" && (
+            <label>
+              Authorized supplier
+              <select
+                aria-label="Authorized supplier"
+value={form.supplier}
+                onChange={(e) => set("supplier", e.target.value)}
+                required
+              >
+                <option value="">Select supplier</option>
+                {view?.current?.suppliers.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {["close-account", "propose"].includes(operation) && (
+            <label>
+              Optional external ADA top-up
+              <input
+                value={form.topUp}
+                onChange={(e) => set("topUp", e.target.value)}
+              />
+            </label>
+          )}
+          {operation.startsWith("close-") && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={form.confirmClose}
+                onChange={(e) => set("confirmClose", e.target.checked)}
+              />{" "}
+              I understand this permanently closes the selected contract.
+            </label>
+          )}
+          <button disabled={busy || !!view?.pending} type="submit">
+            Review transaction
+          </button>
+        </form>
+      )}
+      {preview && (
+        <div className="review">
+          <h3>Review unsigned transaction</h3>
+          <p>
+            {names[preview.operation]} · {preview.actor}
+          </p>
+          <p>
+            Fee: <strong>{ada(preview.feeLovelace)} tADA</strong>
+            <br />
+            Ledger validity ends:{" "}
+            {new Date(preview.validity.until).toISOString()} · slot{" "}
+            {preview.validity.invalidHereafter}
+          </p>
+          <p className="mono wrap">{preview.txId}</p>
+          <details>
+            <summary>Review transaction outputs</summary>
+            {preview.expectedOutputs.map((o, i) => (
+              <div className="identity" key={i}>
+                <strong>
+                  {o.label || "Change / output"} · {ada(o.value.lovelace)} tADA
+                </strong>
+                <p className="mono wrap">{o.address}</p>
+                {Object.entries(o.value)
+                  .filter(([unit]) => unit !== "lovelace")
+                  .map(([unit, qty]) => (
+                    <p className="mono wrap" key={unit}>
+                      Asset {unit}: {qty}
+                    </p>
+                  ))}
+              </div>
+            ))}
+          </details>
+          <button disabled={busy} onClick={submit}>
+            Sign & submit with wallet
+          </button>{" "}
+          <button className="ghost" onClick={() => setPreview(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </section>
+  );
+  const technical = (
+    <details className="panel technical">
+      <summary>Technical deployment details & native assets</summary>
+      {(["settings", "account"] as const).map((k) => (
+        <div key={k} className="identity">
+          <strong>{k === "settings" ? "Settings" : "Account"}</strong>
+          <p className="mono wrap">{view?.[k]?.address || "Not created"}</p>
+          {view?.[k] && (
+            <>
+              <p className="mono wrap">Policy {view[k]!.policyId}</p>
+              <p className="mono wrap">NFT unit {view[k]!.unit}</p>
+              <a
+                href={explorer(view[k]!.creationTxId)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Creation transaction ↗
+              </a>
+            </>
+          )}
+        </div>
+      ))}
+      {view &&
+        Object.entries(view.assets)
+          .filter(([unit]) => unit !== "lovelace")
+          .map(([unit, qty]) => (
+            <p key={unit} className="mono wrap">
+              Asset {unit}: {qty}
+            </p>
+          ))}
+    </details>
+  );
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -501,110 +930,117 @@ export default function App() {
           </div>
         </div>
         <div className="nav-label">WORKSPACE</div>
-        <button
-          className={tab === "dashboard" ? "nav active" : "nav"}
-          onClick={() => {
-            setHistorical(false);
-            setTab("dashboard");
-          }}
-        >
-          ◫ &nbsp; Dashboard
-        </button>
-        <button
-          className={tab === "history" ? "nav active" : "nav"}
-          onClick={() => {
-            setHistorical(false);
-            setTab("history");
-          }}
-        >
-          ≡ &nbsp; Explorer
-        </button>
-        <button className="nav" onClick={loadHistorical} disabled={busy}>
-          ↗ &nbsp; Historical evidence
-        </button>
+        <nav aria-label="Workspace">
+          {pages.map(([id, label]) => (
+            <button
+              key={id}
+              className={"nav " + (tab === id ? "active" : "")}
+              aria-current={tab === id ? "page" : undefined}
+              disabled={busy}
+              onClick={() => navigate(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="sidebar-footer">
           <span className="dot" /> PREPROD TESTNET
           <p>
             Non-custodial treasury
             <br />
-            v0.1.0a · Frontend MVP
+            v0.1.0d · Review V-B
           </p>
         </div>
       </aside>
       <main>
         <header className="topbar">
           <div>
-            <span className="eyebrow">CARDANO / PREPROD</span>
-            <h1>
-              {historical
-                ? "Historical explorer"
-                : tab === "history"
-                  ? "Transaction explorer"
-                  : "Business account"}
-            </h1>
+            <span className="eyebrow">BUSINESS FINANCE / PREPROD</span>
+            <h1>{pages.find(([id]) => id === tab)?.[1]}</h1>
           </div>
           <div className="wallet">
-            <select
-              aria-label="Connect wallet"
-              value={walletName}
-              disabled={busy}
-              onChange={(e) => connect(e.target.value)}
-            >
-              <option value="">Connect wallet</option>
-              {Object.entries(wallets())
-                .filter(([, w]) => typeof w?.enable === "function")
-                .map(([id, w]) => (
-                  <option key={id} value={id}>
-                    {w.name || id}
-                  </option>
-                ))}
-            </select>
-            {wallet && (
-              <button
+            <div className="wallet-identity">
+              <strong>
+                {wallet && walletName
+                  ? (wallets()[walletName]?.name || walletName) + " · " + (view?.role || "Disconnected")
+                  : "Wallet disconnected"}
+              </strong>
+              <span className="muted" title={view?.change || undefined}>
+                {view?.change
+                  ? view.change.slice(0, 16) + "…" + view.change.slice(-8)
+                  : "Connect a Preprod wallet"}
+              </span>
+            </div>
+            <div className="wallet-controls">
+              <select
+                aria-label="Connect wallet"
+                value={walletName}
                 disabled={busy}
-                className="ghost"
-                onClick={() => {
-                  setWallet(null);
-                  setWalletName("");
-                  setSessionChange(null);
-                  setView((v) =>
-                    v ? { ...v, role: "Disconnected", change: null } : v,
-                  );
-                  void api<View>("state")
-                    .then(setView)
-                    .catch(() => {});
-                  setPreview(null);
-                  setMessage("Wallet disconnected.");
-                }}
+                onChange={(e) => connect(e.target.value)}
               >
-                Disconnect
-              </button>
-            )}
+                <option value="">Connect wallet</option>
+                {Object.entries(wallets())
+                  .filter(([, w]) => typeof w?.enable === "function")
+                  .map(([id, w]) => (
+                    <option key={id} value={id}>
+                      {w.name || id}
+                    </option>
+                  ))}
+              </select>
+              {wallet && (
+                <button
+                  className="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setWallet(null);
+                    setWalletName("");
+                    setSessionChange(null);
+                    setView((v) =>
+                      v ? { ...v, role: "Disconnected", change: null } : v,
+                    );
+                    void api<View>("state")
+                      .then(setView)
+                      .catch(() => {});
+                    setPreview(null);
+                    setMessage("Wallet disconnected.");
+                  }}
+                >
+                  Disconnect
+                </button>
+              )}
+            </div>
           </div>
         </header>
         <div className="content">
           <div className="instance">
             <div>
-              <div className="eyebrow">INSTANCE</div>
               <strong>
                 {historical
                   ? "AGILEFI001"
                   : (view?.instanceId ?? "Loading instance…")}
               </strong>{" "}
-              <span className="status neutral">
+              <span
+                className={
+                  "status " + (!historical && active ? "green" : "neutral")
+                }
+              >
                 {historical
                   ? "CLOSED · ARCHIVED"
-                  : view?.accountLive
-                    ? "LIVE"
-                    : view?.account
-                      ? view.history.some(
-                          (r) =>
-                            r.operation === "CloseAccount" &&
-                            r.status === "CONFIRMED",
-                        )
-                        ? "CLOSED"
-                        : "NO LIVE UTXO"
-                      : "NEW DEMO"}
+                  : !view
+                    ? "LOADING"
+                    : active
+                      ? "ACTIVE ACCOUNT"
+                      : view.accountLive
+                        ? "ACCOUNT LIVE · SETTINGS UNAVAILABLE"
+                        : closed
+                          ? "CLOSED ACCOUNT"
+                          : view.account
+                            ? "NO LIVE UTXO"
+                            : view.settingsLive
+                              ? "SETTINGS READY · OPEN ACCOUNT"
+                              : view.settings
+                                ? "SETTINGS NOT LIVE"
+                                : "NOT CREATED"}
               </span>
             </div>
             {!historical && (
@@ -623,294 +1059,263 @@ export default function App() {
             )}
           </div>
           <div role="status" className={"notice " + (error ? "error" : "")}>
-            {busy ? "Working… " : ""}
-            {message}
+            {busy
+              ? "Working…"
+              : message ||
+                (historical
+                  ? "Archived lifecycle evidence · read-only."
+                  : wallet
+                    ? "Wallet connected · role is determined by live state."
+                    : "Connect a verified Preprod wallet to review transactions.")}
           </div>
-          {historical || tab === "history" ? (
+          {!historical && view?.pending && (
+            <section className="panel warning">
+              <h2>Unresolved submission</h2>
+              <p className="mono wrap">{view.pending.txId}</p>
+              <p>Do not retry. Verify the existing transaction first.</p>
+              <button disabled={busy} onClick={recover}>
+                Check confirmation
+              </button>
+            </section>
+          )}
+          {tab === "history" || historical ? (
             <section className="panel">
               <h2>
                 {historical
                   ? "Definitive Preprod test records"
-                  : "Browser operation history"}
+                  : "Transaction history"}
               </h2>
               <p className="muted">
                 {historical
                   ? "Archived evidence — no chain writes."
-                  : "Operational records and indexed confirmation for this instance. Unresolved entries are local records. External operations without a record are not indexed here."}
+                  : "Recorded operations and indexed confirmations. Unresolved entries are local records; external operations without a record are not indexed here."}
               </p>
               <History
+                key={tab}
                 rows={historical ? archive : (view?.history ?? [])}
                 verified={verified}
                 busy={busy}
-                onVerify={(id) =>
-                  void run(async () => {
-                    setVerified((v) => ({ ...v, [id]: "Checking…" }));
-                    const result = await api<{
-                      status: string;
-                      txId: string;
-                      block: string;
-                      feeLovelace: string;
-                    }>("verify", { txId: id, historical }).catch((e) => {
-                      setVerified((v) => ({
-                        ...v,
-                        [id]: "Verification failed",
-                      }));
-                      throw e;
-                    });
-                    setVerified((v) => ({
-                      ...v,
-                      [id]: "Verified this session",
-                    }));
-                    setMessage(
-                      result.status +
-                        " on Preprod — " +
-                        result.txId +
-                        " · fee " +
-                        ada(result.feeLovelace) +
-                        " tADA.",
-                    );
-                  })
-                }
+                onVerify={onVerify}
               />
             </section>
-          ) : (
+          ) : tab === "dashboard" ? (
             <>
-              {view?.pending && (
-                <section className="panel warning">
-                  <h2>Unresolved submission</h2>
-                  <p className="mono wrap">{view.pending.txId}</p>
-                  <p>Do not retry. Verify the existing transaction first.</p>
-                  <button disabled={busy} onClick={recover}>
-                    Check confirmation
+              {view?.accountLive ? (
+                <>
+                  <div className="metrics">
+                    <section className="panel metric">
+                      <div className="section-label">Treasury balance</div>
+                      <div className="big">
+                        {ada(view.balanceLovelace)} <small>tADA</small>
+                      </div>
+                      <p className="muted">Treasury held on-chain</p>
+                    </section>
+                    <section className="panel metric">
+                      <div className="section-label">Budget used</div>
+                      <div className="big">
+                        {ada(view.spentLovelace)} <small>tADA</small>
+                      </div>
+                      <p className="muted">Cumulative Finance spending</p>
+                    </section>
+                    <section className="panel metric">
+                      <div className="section-label">Available budget</div>
+                      <div className="big">
+                        {view.current ? ada(view.remainingLovelace) : "—"}{" "}
+                        <small>tADA</small>
+                      </div>
+                      <p className="muted">Under active policy</p>
+                    </section>
+                  </div>
+                  <div className="overview-grid">
+                    {budgetCard}
+                    <section className="panel">
+                      <h2>Quick actions</h2>
+                      <div className="actions">
+                        <button
+                          disabled={busy}
+                          onClick={() => navigate("payments")}
+                        >
+                          Pay supplier
+                        </button>
+                        <button
+                          className="ghost"
+                          disabled={busy}
+                          onClick={() => navigate("account")}
+                        >
+                          Deposit / recover funds
+                        </button>
+                        <button
+                          className="ghost"
+                          disabled={busy}
+                          onClick={() => navigate("policies")}
+                        >
+                          Manage policy
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+                </>
+              ) : (
+                <section className="panel">
+                  <h2>
+                    {newAccount
+                      ? "Create a business account"
+                      : closed
+                        ? "Business account closed"
+                        : view
+                          ? "Account not live"
+                          : "Loading account"}
+                  </h2>
+                  <p>
+                    {newAccount
+                      ? "Configure the financial policy, confirm Settings, then open the Account."
+                      : closed
+                        ? "Review the recovery evidence in transaction history."
+                        : "Refresh state or inspect deployment details before proceeding."}
+                  </p>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      navigate(
+                        newAccount ? "account" : closed ? "history" : "account",
+                      )
+                    }
+                  >
+                    {newAccount
+                      ? "Open creation workflow"
+                      : closed
+                        ? "View history"
+                        : "Business account"}
                   </button>
                 </section>
               )}
-              <div className="metrics">
-                <section className="panel metric">
-                  <div className="section-label">ACCOUNT BALANCE</div>
-                  <div className="big">
-                    {view ? ada(view.balanceLovelace) : "—"} <small>tADA</small>
+              <section className="panel">
+                <div className="row">
+                  <h2>Recent transactions</h2>
+                  <button
+                    className="ghost mini"
+                    disabled={busy}
+                    onClick={() => navigate("history")}
+                  >
+                    View history
+                  </button>
+                </div>
+                <History
+                  compact
+                  rows={view?.history ?? []}
+                  verified={verified}
+                  busy={busy}
+                  onVerify={onVerify}
+                />
+              </section>
+              {technical}
+            </>
+          ) : tab === "account" ? (
+            <>
+              {newAccount && (
+                <section className="panel">
+                  <h2>Create a business account</h2>
+                  <div className="steps">
+                    <div
+                      className={
+                        "step " +
+                        (!view?.settingsLive && !view?.pending ? "current" : "")
+                      }
+                    >
+                      1 · Configure and create Settings
+                    </div>
+                    <div className={"step " + (view?.pending ? "current" : "")}>
+                      2 · Confirm Settings
+                    </div>
+                    <div
+                      className={
+                        "step " +
+                        (view?.settingsLive && !view?.pending ? "current" : "")
+                      }
+                    >
+                      3 · Open Account
+                    </div>
                   </div>
-                  <p className="muted">Treasury held by smart contract</p>
+                  <p className="muted">
+                    Separate on-chain transactions. Verify confirmation before
+                    continuing.
+                  </p>
                 </section>
-                <section className="panel metric">
-                  <div className="section-label">FINANCE SPENT</div>
-                  <div className="big">
-                    {view ? ada(view.spentLovelace) : "—"} <small>tADA</small>
-                  </div>
-                  <p className="muted">Cumulative delegated payments</p>
+              )}
+              <div className="workspace-grid">
+                <section className="panel">
+                  <h2>Business account</h2>
+                  {view?.accountLive ? (
+                    <>
+                      <div className="big">
+                        {ada(view.balanceLovelace)} <small>tADA</small>
+                      </div>
+                      <p>
+                        Deposits increase treasury funds without resetting
+                        Finance spending.
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      {closed
+                        ? "Account closed."
+                        : newAccount
+                          ? "Account not yet created."
+                          : "No live account UTxO."}
+                    </p>
+                  )}
+                  <p className="muted">
+                    Owner recovery is available for a live account even after
+                    Settings closure.
+                  </p>
                 </section>
-                <section className="panel metric">
-                  <div className="section-label">REMAINING BUDGET</div>
-                  <div className="big">
-                    {view ? ada(view.remainingLovelace) : "—"}{" "}
-                    <small>tADA</small>
-                  </div>
-                  <p className="muted">Available under active policy</p>
-                </section>
+                {operationPanel}
               </div>
-              <section className="panel role">
-                <div>
-                  <div className="section-label">WALLET ROLE (PRE-FLIGHT)</div>
-                  <h2>
-                    {view?.role === "Owner"
-                      ? "Owner · deployment match"
-                      : view?.role || "Disconnected"}
-                  </h2>
-                  <p className="mono wrap muted">
-                    {view?.change ||
-                      "Connect Lace or Eternl to sign transactions."}
+              {technical}
+            </>
+          ) : tab === "payments" ? (
+            <div className="workspace-grid">
+              {operationPanel}
+              <div className="stack">
+                <section className="panel">
+                  <h2>Payment permissions</h2>
+                  <p>
+                    <strong>Owner:</strong> authorized suppliers only; treasury
+                    funds and minimum continuation apply. Does not consume
+                    Finance budget.
+                  </p>
+                  <p>
+                    <strong>Finance:</strong> authorized suppliers only;
+                    cumulative budget applies.
+                  </p>
+                  <p className="muted">
+                    Current wallet role: {view?.role || "Disconnected"}
+                  </p>
+                </section>
+                {budgetCard}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="workspace-grid">
+                <div className="stack">
+                  <PolicyCard
+                    title="Active policy"
+                    policy={view?.current ?? null}
+                  />
+                  <PolicyCard
+                    title="Pending policy"
+                    policy={view?.next ?? null}
+                    after={view?.applyAfter}
+                  />
+                  <p className="muted">
+                    A proposal does not change the active policy until Apply is
+                    confirmed.
                   </p>
                 </div>
-                <span className="status green">Preprod only</span>
-              </section>
-              <div className="columns">
-                <PolicyCard
-                  title="Active policy"
-                  policy={view?.current ?? null}
-                />
-                <PolicyCard
-                  title="Pending policy"
-                  policy={view?.next ?? null}
-                  after={view?.applyAfter}
-                />
+                {operationPanel}
               </div>
-              <section className="panel">
-                <h2>Operations</h2>
-                {!ops.length ? (
-                  <p className="muted">
-                    Connect an authorized wallet and refresh the live state to
-                    enable operations.
-                  </p>
-                ) : (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void build(operation);
-                    }}
-                  >
-                    <label>
-                      Operation
-                      <select
-                        value={operation}
-                        onChange={(e) => {
-                          set("operation", e.target.value);
-                          set("confirmClose", false);
-                        }}
-                      >
-                        {ops.map((o) => (
-                          <option key={o} value={o}>
-                            {names[o]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {policyOp && (
-                      <>
-                        <label>
-                          Finance payment address (empty to revoke)
-                          <input
-                            value={form.finance}
-                            onChange={(e) => set("finance", e.target.value)}
-                            placeholder="addr_test1…"
-                          />
-                        </label>
-                        <label>
-                          Supplier addresses (one per line)
-                          <textarea
-                            value={form.suppliers}
-                            onChange={(e) => set("suppliers", e.target.value)}
-                            placeholder="addr_test1…"
-                          />
-                        </label>
-                        <label>
-                          Finance cumulative budget (tADA)
-                          <input
-                            value={form.budget}
-                            onChange={(e) => set("budget", e.target.value)}
-                            inputMode="decimal"
-                          />
-                        </label>
-                      </>
-                    )}
-                    {["open", "pay", "deposit"].includes(operation) && (
-                      <label>
-                        Amount (tADA)
-                        <input
-                          value={form.amount}
-                          onChange={(e) => set("amount", e.target.value)}
-                          inputMode="decimal"
-                        />
-                      </label>
-                    )}
-                    {operation === "pay" && (
-                      <label>
-                        Authorized supplier
-                        <select
-                          value={form.supplier}
-                          onChange={(e) => set("supplier", e.target.value)}
-                          required
-                        >
-                          <option value="">Select supplier</option>
-                          {view?.current?.suppliers.map((s) => (
-                            <option key={s}>{s}</option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {["close-account", "propose"].includes(operation) && (
-                      <label>
-                        Optional external ADA top-up
-                        <input
-                          value={form.topUp}
-                          onChange={(e) => set("topUp", e.target.value)}
-                        />
-                      </label>
-                    )}
-                    {operation.startsWith("close-") && (
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={form.confirmClose}
-                          onChange={(e) =>
-                            set("confirmClose", e.target.checked)
-                          }
-                        />{" "}
-                        I understand this permanently closes the selected
-                        contract.
-                      </label>
-                    )}
-                    <button disabled={busy || !!view?.pending} type="submit">
-                      Build & evaluate
-                    </button>
-                  </form>
-                )}
-                {preview && (
-                  <div className="review">
-                    <h3>Review unsigned transaction</h3>
-                    <p>
-                      {names[preview.operation]} · {preview.actor}
-                    </p>
-                    <p>
-                      Fee: <strong>{ada(preview.feeLovelace)} tADA</strong>
-                      <br />
-                      Ledger validity ends:{" "}
-                      {new Date(preview.validity.until).toISOString()} · slot{" "}
-                      {preview.validity.invalidHereafter}
-                    </p>
-                    <p className="mono wrap">{preview.txId}</p>
-                    <details>
-                      <summary>Review transaction outputs</summary>
-                      {preview.expectedOutputs.map((o, i) => (
-                        <div className="identity" key={i}>
-                          <strong>
-                            {o.label || "Change / output"} ·{" "}
-                            {ada(o.value.lovelace)} tADA
-                          </strong>
-                          <p className="mono wrap">{o.address}</p>
-                        </div>
-                      ))}
-                    </details>
-                    <button disabled={busy} onClick={submit}>
-                      Sign & submit with wallet
-                    </button>{" "}
-                    <button className="ghost" onClick={() => setPreview(null)}>
-                      Cancel
-                    </button>
-                  </div>
-                )}
-              </section>
-              <section className="panel">
-                <h2>Script identities</h2>
-                {(["settings", "account"] as const).map((k) => (
-                  <div key={k} className="identity">
-                    <strong>{k === "settings" ? "Settings" : "Account"}</strong>
-                    <p className="mono wrap">
-                      {view?.[k]?.address || "Not created"}
-                    </p>
-                    {view?.[k] && (
-                      <>
-                        <p className="mono wrap">Policy {view[k]!.policyId}</p>
-                        <a
-                          href={explorer(view[k]!.creationTxId)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Creation transaction ↗
-                        </a>
-                      </>
-                    )}
-                  </div>
-                ))}
-                {view &&
-                  Object.entries(view.assets)
-                    .filter(([unit]) => unit !== "lovelace")
-                    .map(([unit, qty]) => (
-                      <p key={unit} className="mono wrap">
-                        Asset {unit}: {qty}
-                      </p>
-                    ))}
-              </section>
+              {technical}
             </>
           )}
         </div>

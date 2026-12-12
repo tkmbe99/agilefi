@@ -7,12 +7,12 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color: #192a33;
-  background: #f3f5f3;
+  color: #17352f;
+  background: #f0f4f2;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  font-size: 14px;
+  font-size: 18px;
 }
 * {
   box-sizing: border-box;
@@ -47,9 +47,10 @@ p {
   margin: 0;
 }
 h2 {
-  font-size: 19px;
-  margin-bottom: 12px;
+  font-size: 24px;
+  line-height: 1.3;
+  margin-bottom: 8px;
 }
 p {
-  line-height: 1.55;
+  line-height: 1.5;
 }
