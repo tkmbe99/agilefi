@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "network": {
+    "name": "preprod",
+    "networkId": 0,
+    "magic": 1,
+    "slotConfig": {
+      "zeroTime": 1655769600000,
+      "zeroSlot": 86400,
+      "slotLength": 1000,
+      "startEpoch": 4,
+      "epochLength": 432000
+    }
+  },
+  "settings": {
+    "params": {
+      "seed": {
+        "txHash": "11698304ec1e06f56d2611bf8b9ce3a793e62a0eadb69ed60e320628a17e4df7",
+        "outputIndex": 1
+      },
+      "ownerKeyHash": "6cc320c5c944c20942ec700b629f1a8ee1f9bdb9235ac04df296b95a",
+      "applyDelayMs": 0
+    },
+    "policyId": "dbf59dfe97c8d1e74f28306bbdf9191efbbf03823e93b60b7b1b2ad1",
+    "address": "addr_test1wrdlt807jlydre609qcxh00ery00h0crsglf8dst0vdj45g4g27nk",
+    "unit": "dbf59dfe97c8d1e74f28306bbdf9191efbbf03823e93b60b7b1b2ad173657474696e6773",
+    "creationTxId": "a23cc96f8b06873d86dded98a8033994403cecc7403039914a23f19d44605981"
+  },
+  "account": {
+    "params": {
+      "seed": {
+        "txHash": "a23cc96f8b06873d86dded98a8033994403cecc7403039914a23f19d44605981",
+        "outputIndex": 1
+      },
+      "ownerKeyHash": "6cc320c5c944c20942ec700b629f1a8ee1f9bdb9235ac04df296b95a",
+      "recoveryAddress": "addr_test1qpkvxgx9e9zvyz2za3cqkc5lr28wr7dahy344szd72ttjkjudwk0sm9lqh03r334zeq7ejelq6mgxx04agud09q6tf3sq2vrec",
+      "settings": {
+        "seed": {
+          "txHash": "11698304ec1e06f56d2611bf8b9ce3a793e62a0eadb69ed60e320628a17e4df7",
+          "outputIndex": 1
+        },
+        "ownerKeyHash": "6cc320c5c944c20942ec700b629f1a8ee1f9bdb9235ac04df296b95a",
+        "applyDelayMs": 0
+      }
+    },
+    "policyId": "f1de9a3b92393f80d291d8c856f27bbae78138817e7b5167b4b9f168",
+    "address": "addr_test1wrcaax3mjgunlqxjj8vvs4hj0waw0qfcs9l8k5t8kjulz6qxaglpl",
+    "unit": "f1de9a3b92393f80d291d8c856f27bbae78138817e7b5167b4b9f1686163636f756e74",
+    "creationTxId": "bfe99a776d2b87f00bb3845e729b7a611484c436cbd6dd7cdaaad19f0e41bf63"
+  }
+}

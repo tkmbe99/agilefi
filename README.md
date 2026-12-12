@@ -1,133 +1,194 @@
-# AgileFi Business Accounts
+# AgileFi Business
 
-AgileFi is a non-custodial programmable business-account protocol on Cardano. Its MVP separates treasury ownership from delegated Finance payments. Aiken validates supplier allowlists, cumulative spending limits and account identity; MeshJS builds transactions. The Owner can recover funds even after Settings is closed. Built for the Always True DevX Hackathon using cardano-init and IOG Contracts Library.
+![AgileFi Business — Delegate spending. Retain control.](assets/agilefi-banner.svg)
 
-## Status — v0.1.0
+**Programmable Financial Accounts and Payments for Businesses on Cardano**
 
-Backend and definitive Preprod lifecycle complete. The initial CIP-30 frontend and local MeshJS API are implemented; live wallet/Preprod demo verification is pending. AGILEFI001 is closed historical evidence, not an active demonstration deployment.
+AgileFi lets businesses delegate supplier payments without handing over unrestricted access to their treasury. Owners define financial policies; Finance managers operate within an approved supplier list and a cumulative spending budget. Cardano smart contracts enforce the financial rules.
+
+Built for the Always True DevX Hackathon with Aiken, Mesh SDK, IOG Contracts Library and cardano-init.
+
+![Actual AgileFi Preprod dashboard: 45 tADA treasury, 25 tADA spent, 5 tADA remaining](assets/screenshots/AGILEFI002-15-overview-final.png)
+
+*Actual frontend demonstration on Cardano Preprod, 12 December 2026 (v0.1.0e). Test assets have no monetary value.*
+
+**15/15 automated Preprod lifecycle cases passed · 10 confirmed lifecycle transactions · 6 additional confirmed browser-demo transactions**
+
+[Quick start](#quick-start) · [Live demonstration](#live-demonstration) · [Deployment details](#preprod-deployments) · [Evidence](#verification-and-evidence)
+
+## The problem
+
+A business needs to pay suppliers without giving every employee unrestricted access to its funds. A conventional wallet alone does not express a company's financial policy. Application-only controls can also leave enforcement dependent on a centralized service.
+
+AgileFi separates treasury ownership from delegated payment authority and validates the financial policy on-chain. The business retains control while Finance can execute routine payments independently within the policy.
+
+## The solution
+
+![Business workflow](assets/business-workflow.svg)
+
+| Capability | Implemented MVP |
+| --- | --- |
+| Business treasury | Account holds ADA and native assets; demonstrated payments use tADA. |
+| Delegated spending | Finance can pay approved suppliers within a cumulative budget. |
+| Supplier controls | Both Owner and Finance payments must use approved full payment addresses. |
+| Policy lifecycle | Owner proposes and applies policy changes, including Finance revocation. |
+| Owner recovery | Owner can close and recover Account funds even after Settings closure. |
+| Verifiable operations | Local operational history, transaction previews and live ledger verification. |
+
+Owner payments do not consume the Finance budget. Deposits do not reset it. Policy changes take effect on confirmed Apply, not merely on proposal. The Owner retains recovery authority; this is not protection against a compromised Owner key.
+
+## Live demonstration
+
+AGILEFI002 is the active Preprod demonstration. Independent wallets represent the Owner, Finance manager and Supplier. The following workflow was executed through the actual browser application.
+
+| Operation | Actor | Treasury (tADA) | Finance spent (tADA) | Result |
+| --- | --- | ---: | ---: | --- |
+| Create Settings, budget 30 | Owner | — | 0 | Confirmed |
+| Open Account, deposit 100 | Owner | 100 | 0 | Confirmed |
+| Pay supplier 10 | Finance | 90 | 10 | Confirmed |
+| Attempt payment 50 | Finance | 90 | 10 | Blocked before submission |
+| Pay supplier 15 | Finance | 75 | 25 | Confirmed |
+| Attempt payment 6 | Finance | 75 | 25 | Blocked before submission |
+| Pay supplier 50 | Owner | 25 | 25 | Confirmed |
+| Deposit 20 | Owner | 45 | 25 | Confirmed |
+
+The Supplier received 75 tADA. The demonstration report records total fees of 2.735239 tADA and zero unexplained lovelace. The two blocked attempts are preliminary validation results, not on-chain failed transactions or archived rejection records. The account remains active with 5 tADA of Finance authorization available.
+
+### Financial controls in action
+
+| Policy management | Cumulative budget protection |
+| --- | --- |
+| ![Financial policies](assets/screenshots/AGILEFI002-16-financial-policies.png) | ![Payment blocked when only 5 tADA remains](assets/screenshots/AGILEFI002-11-cumulative-budget-rejected.png) |
+| **Transaction review** | **Live transaction verification** |
+| ![Finance payment preview](assets/screenshots/AGILEFI002-09-finance-payment-15-preview.png) | ![Verified transaction](assets/screenshots/AGILEFI002-19-transaction-verified.png) |
+
+[Supplier receipts](assets/screenshots/AGILEFI002-20-supplier-receipts.png) · [Complete demonstration gallery](assets/screenshots/README.md)
+
+## Business model and differentiation
+
+The target customers are small and medium-sized businesses, digital-asset teams and organizations that need controlled treasury operations without surrendering custody.
+
+AgileFi focuses on human financial teams and discretionary supplier payments, rather than solely recurring billing, payroll streams or autonomous-agent spending. Its proposed B2B SaaS model monetizes workflow convenience, reporting, integrations and operational support through subscriptions. Potential tiers range from a single business account to multi-account and enterprise integrations. Pricing, demand and revenue are not yet validated.
+
+A future hosted service could provide multi-tenant dashboards, backups, exports, ERP integration and monitoring. These are roadmap capabilities, not implemented features. Customers retain wallet keys and on-chain recovery authority; a subscription should not be required to recover funds using compatible tools and retained deployment parameters.
 
 ## Architecture
 
-- Settings: one-shot NFT, current and pending policy, Owner-only changes; Finance revocation takes effect on Apply. Reuses Contracts Library mint/spend handlers and MeshJS helpers.
-- Account: independent one-shot Account NFT, holds ADA and native assets, cumulative Finance counter, Owner-only deposits and recovery; both payment roles use the supplier allowlist.
-- Off-chain: MeshJS builders, public deployment records, recovery and Koios provider. Yaci DevKit provides local integration tests.
-- Specifications: [Settings](spec/agilefi_settings.md), [Account](spec/agilefi_account.md).
-- Frontend: React dashboard, CIP-30 wallet connection, operation previews, role-aware controls, policy views and record-based Explorer; live verification pending.
+![AgileFi technical architecture](assets/technical-architecture.svg)
 
-## Build and test
+- **Account:** custom Aiken validator with an identity NFT, treasury assets and cumulative Finance spending state.
+- **Settings:** reuses IOG Contracts Library mint/spend handlers and MeshJS helpers; stores active and pending policy.
+- **Off-chain:** MeshJS constructs and evaluates transactions, checks public deployment parameters and verifies ledger evidence through Koios.
+- **Frontend:** React/Vite and a local Node API; CIP-30 wallets sign transactions. Private keys and mnemonics are not sent to the backend.
+- **Evidence:** JSON records distinguish unsigned previews, submissions and confirmations; historical records are separate from the active instance.
 
-From the repository root:
+[Account specification](spec/agilefi_account.md) · [Settings specification](spec/agilefi_settings.md) · [Frontend guide](frontend/README.md)
+
+## Quick start
+
+Prerequisites: Git, Node.js 22, npm, Aiken 1.1.24, Just, Docker and Docker Compose (Docker is needed for local devnet tests). Use a funded **Preprod** wallet, such as Lace or Eternl, for interactive transactions.
+
+```bash
+git clone https://github.com/tkmbe99/agilefi.git
+cd agilefi
+just build
+```
+
+Configure the local frontend from `frontend/.env.example` if needed:
+
+```bash
+cp frontend/.env.example frontend/.env.local
+```
+
+Set `CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=koios`, and leave `INDEXER_URL` empty. Set `KOIOS_API_TOKEN` in the private environment file if required by your Koios access, or export your own token in the shell. Never use a `VITE_` variable for credentials. Anonymous Koios access is supported where available.
+
+```bash
+AGILEFI_INSTANCE_ID=AGILEFI003 just frontend
+```
+
+Open <http://127.0.0.1:5173>. Use an unused instance ID for your own demonstration. The local API is started by the frontend recipe; no separate server process is needed. The historical AGILEFI001 records are available for inspection without signing. The active AGILEFI002 deployment is independently inspectable through the public explorer links and public deployment parameters below. A new instance is recommended for interactive testing.
+
+To create your own account: connect Owner, configure Finance and Supplier addresses and budget, review and sign Settings creation, wait for confirmation, open Account, then connect Finance to pay an authorized supplier. Check confirmation and reconnect before the next operation. Never resubmit an uncertain transaction automatically.
+
+The development server is loopback-only and is not a production hosted service. Do not expose it directly to the Internet.
+
+## Verification and evidence
 
 ```bash
 just build
 CARDANO_INIT_REQUIRE_DEVNET=1 just test
+just test-frontend
 ```
 
-62 Aiken checks and 66 distinct off-chain tests including Yaci passed at execution commit `69a24ce`. Without Yaci, two integration tests are skipped. The manual Preprod suite is separate and never submits transactions through just test.
+The separate `just test-frontend` command is optional when the aggregate test succeeds. The aggregate test command includes Aiken, off-chain tests, Yaci integration and frontend checks. The environment flag requires devnet execution instead of silently skipping it. Automated tests do not submit transactions to Preprod. The manual Preprod suite is separate and requires explicit submission flags.
 
-## Network and provider
+| Evidence | Result |
+| --- | --- |
+| AGILEFI001 automated Preprod lifecycle | 15/15 cases passed; 10 confirmed transactions, 5 expected local script evaluation rejections, 1 read-only case |
+| AGILEFI001 financial reconciliation | 0 unexplained lovelace; 45 tADA recovered |
+| AGILEFI002 browser demonstration | 6 confirmed transactions, 2 preliminary budget rejections, active 45 tADA treasury |
+| Browser/wallet compatibility | Chrome + Lace and Chrome + Eternl; Firefox + Lace read-only |
+| Final automated regression | **133/133 passed** — 62 Aiken, 66 MeshJS including Yaci Devnet, and 5 frontend integration tests. Zero failed tests. |
 
-The default shared root configuration is Preprod via Koios (`CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=koios`). A local Yaci `INDEXER_URL` takes precedence; leave it empty for Preprod. Koios token `KOIOS_API_TOKEN` is optional where anonymous access is supported. Demeter is an alternative provider, not a requirement. Keep API tokens and signing phrases outside tracked configuration. Never use Mainnet for these tests.
+AGILEFI001 is immutable historical evidence (execution commit `69a24ce`, evidence commit `111ce3a`, milestone `v0.1.0`). Its Settings and Account are closed. Its negative cases were evaluated locally against compiled scripts, not included as failed on-chain transactions.
 
-### AgileFi Settings and Account
+[Original lifecycle evidence ZIP](agilefi-tests/preprod/AGILEFI001.zip) · [Operational records](agilefi-records/preprod/AGILEFI001/transactions/) · [Preprod test guide](off-chain/tests/preprod/README.md)
 
-The off-chain package exports `AgileFiSettings` and `AgileFiAccount`.
-Both take the network, provider and payer wallet used by the existing Mesh
-bindings. Build the on-chain component first to bundle the AgileFi scripts.
+## Preprod deployments
 
-- `AgileFiSettings.launch` returns the Settings instance and an unsigned transaction.
-  The instance can fetch, propose, apply and close its Settings UTxO.
-- `AgileFiAccount.open` takes a launched Settings deployment and an initial
-  asset value. The returned instance can fetch, deposit, pay and close. For a
-  Finance payment, construct the instance with the same deployment and the
-  Finance payer wallet. ADA amounts and token quantities use `bigint`.
-- Use `await built.sign()` and `await built.submit()`, then wait for the
-  transaction to be indexed before constructing the next transaction. Retain
-  each instance's `deployment` object to re-derive its address and NFT.
-  The Owner's change address is fixed as the recovery address at account opening.
+### AGILEFI002 — active demonstration
 
-Deposits require the Owner's signature. The MeshJS opening builder requires
-the Account Owner to match the Settings Owner. The Account validator binds
-the Settings asset and authenticates its reference input with its own policy
-reader. The equality between the Owners is an off-chain rule. The Settings
-validator uses the Contracts Library mint and spend handlers, and its
-transactions reuse the Contracts Library MeshJS helpers.
+| Component | Script address | Policy ID |
+| --- | --- | --- |
+| Settings | `addr_test1wrdlt807jlydre609qcxh00ery00h0crsglf8dst0vdj45g4g27nk` | `dbf59dfe97c8d1e74f28306bbdf9191efbbf03823e93b60b7b1b2ad1` |
+| Account | `addr_test1wrcaax3mjgunlqxjj8vvs4hj0waw0qfcs9l8k5t8kjulz6qxaglpl` | `f1de9a3b92393f80d291d8c856f27bbae78138817e7b5167b4b9f168` |
 
-The Node entry point exports `saveAgileFiDeployment(path, input, deployment, ids)`
-and `loadAgileFiDeployment(path, input)`. Pass the confirmed creation
-transaction IDs as `ids.settings` and `ids.account`. The file contains public
-parameters, the network, script identities and transaction IDs. On load,
-supply the intended network, provider and wallet again. The loader verifies
-the network and re-derives both script identities before returning the instances.
+[Public deployment parameters](agilefi-records/preprod/AGILEFI002/deployment.json) · [Confirmed operational records](agilefi-records/preprod/AGILEFI002/transactions/)
 
-The default Settings apply delay is zero milliseconds. A pending proposal
-leaves the current policy in effect until Apply is confirmed. For a larger
-proposal datum, `settings.propose(policy, ttlMs, topUp)` accepts extra lovelace
-from the payer to satisfy min-ADA.
+| Operation | Cardanoscan | Fee (tADA) |
+| --- | --- | ---: |
+| Create Settings | [View transaction](https://preprod.cardanoscan.io/transaction/a23cc96f8b06873d86dded98a8033994403cecc7403039914a23f19d44605981) | 0.362110 |
+| Open Account | [View transaction](https://preprod.cardanoscan.io/transaction/bfe99a776d2b87f00bb3845e729b7a611484c436cbd6dd7cdaaad19f0e41bf63) | 0.463176 |
+| Finance payment — 10 tADA | [View transaction](https://preprod.cardanoscan.io/transaction/717f6dca1b0e0f55f460839a6bd48ee4eef4ce6069269aa980761992ff9856c7) | 0.480135 |
+| Finance payment — 15 tADA | [View transaction](https://preprod.cardanoscan.io/transaction/e783dd032d68a7c3e4526b0cacca5452b05f48b0a3efab7d07d0342efbd9ac95) | 0.479725 |
+| Owner payment — 50 tADA | [View transaction](https://preprod.cardanoscan.io/transaction/8310386d889c239d3cae4a05de8021e0d5d71a7a2c807c678cdf9bb2f334b76f) | 0.479005 |
+| Owner deposit — 20 tADA | [View transaction](https://preprod.cardanoscan.io/transaction/45fd375a2fcc084e698f4ca6f77fef0833768b2eeee7dd3ce34c205ac2dee9a2) | 0.471088 |
 
-The off-chain test suite builds and evaluates the full AgileFi lifecycle with
-Mesh's local Plutus evaluator. With `INDEXER_URL` and `YACI_ADMIN_URL` from the
-devnet, the same lifecycle also runs with signed submissions to Yaci, including
-closing Settings and recovering the old account before opening a new one.
+### AGILEFI001 — historical, closed
 
-```bash
-just -f on-chain/Justfile build
-just -f off-chain/Justfile test
-CARDANO_INIT_REQUIRE_DEVNET=1 just test-integration
-```
+| Component | Script address | Policy ID |
+| --- | --- | --- |
+| Settings | `addr_test1wz8sw09u2c3tcl4aez8jzjlnk8lq5krv6lurzz08cxryk2cpp8u82` | `8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b` |
+| Account | `addr_test1wzwe58j0dy9t6kqpwjt63x99wzm3j3gtlj9tw5al7q22twqcf98xz` | `9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b8` |
 
-## Definitive Preprod evidence
+[Settings creation](https://preprod.cardanoscan.io/transaction/c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e) · [Account creation](https://preprod.cardanoscan.io/transaction/cdd846b307e68ff2af8a3086f46817de1c1a7397d071b5c67079201535ed1715) · [Owner recovery](https://preprod.cardanoscan.io/transaction/11698304ec1e06f56d2611bf8b9ce3a793e62a0eadb69ed60e320628a17e4df7)
 
-Execution commit: `69a24ce`. Evidence archive commit: `111ce3a`. Network: Preprod, provider: Koios; instance AGILEFI001 (closed).
+## Hackathon requirements mapping
 
-### Settings (historical, closed)
+| Requirement | Implementation / evidence |
+| --- | --- |
+| cardano-init first commit | `2c93666730d99cec2ac1bf3c924c46f508ec0ca2` — generated after kickoff |
+| Contracts Library | [Settings validator](on-chain/validators/agilefi_settings.ak), [Aiken dependencies](on-chain/aiken.toml), [MeshJS integration](off-chain/src/agilefi.ts) |
+| Custom protocol | [Account validator](on-chain/validators/agilefi_account.ak) |
+| Build and automated tests | [Justfile](Justfile), `just build`, `just test`, Yaci devnet integration |
+| Preprod deployment | Addresses, policy IDs and creation transactions above |
+| Working frontend | `just frontend`, [frontend source](frontend/), [demo gallery](assets/screenshots/README.md) |
+| External provider key | Koios, [frontend environment template](frontend/.env.example) |
+| Business potential | Proposed B2B subscription model described above |
+| Reused tooling disclosure | [PREEXISTING_TOOLING.md](PREEXISTING_TOOLING.md) |
 
-- Script address: `addr_test1wz8sw09u2c3tcl4aez8jzjlnk8lq5krv6lurzz08cxryk2cpp8u82`
-- Policy ID: `8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b`
-- NFT unit: `8f073cbc5622bc7ebdc88f214bf3b1fe0a586cd7f83109e7c1864b2b73657474696e6773`
-- Creation transaction: `c193eedeb868162c2b233ef1e85238e03bf2a015ac230a8aa92d432ce982ac0e`
+## Security and limitations
 
-### Account (historical, closed)
+The ledger is authoritative. The application checks wallet identity, network, UTxOs, transaction validity and required witnesses. CIP-30 network ID alone does not distinguish Preview from Preprod; the API corroborates UTxOs with Koios. Uncertain submissions require read-only confirmation checks, not automatic retransmission.
 
-- Script address: `addr_test1wzwe58j0dy9t6kqpwjt63x99wzm3j3gtlj9tw5al7q22twqcf98xz`
-- Policy ID: `9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b8`
-- NFT unit: `9d9a1e4f690abd58017497a898a570b719450bfc8ab753bff014a5b86163636f756e74`
-- Creation transaction: `cdd846b307e68ff2af8a3086f46817de1c1a7397d071b5c67079201535ed1715`
+Account/Settings Owner equality is enforced by the opening builder, not independently by the Account validator. Payments require a unique supplier output. The operational explorer is record-based, not a complete blockchain indexer; deployment parameters and records must be backed up. The exact min-ADA boundary was evaluated but not submitted, and additional adversarial testing is planned. This Preprod MVP is not a certified security audit or Mainnet production approval.
 
-All 15 Preprod cases passed, with 1,207/1,207 verification checks, 332/332 global and 289/289 individual checksums, 10 confirmed transactions, five expected local script evaluation rejections, and one read-only verification. Fees totaled 4.270175 tADA; unexplained difference zero lovelace. Settings and Account closed successfully; 45 tADA recovered from Account.
+## Team and attribution
 
-- [Original evidence ZIP](agilefi-tests/preprod/AGILEFI001.zip)
-- [Operational JSON records](agilefi-records/preprod/AGILEFI001/transactions/)
-- [Preprod guide and individual commands](off-chain/tests/preprod/README.md)
+**AgileFi Business** — Always True DevX Hackathon.
 
-For a new authorized test instance only, after configuring funded Preprod wallets privately:
+**Beat Meier — Founder, Software Architect and Developer**
 
-```bash
-cd off-chain
-npm run build
-source tools/read_datas < ~/AGIL_Datas
-AGILEFI_INSTANCE_ID=AGILEFI002 node tests/preprod/run-all.mjs --output-dir /tmp/AGILEFI002
-# For an explicitly authorized full closing lifecycle, add --submit --allow-close.
-```
+AI-assisted development using OpenAI ChatGPT supported architecture discussions, implementation, technical reviews, testing strategies and documentation. Project decisions, integration, execution and final validation remain the responsibility of the developer.
 
-Dry-run is the default and cannot simulate an entire dependent lifecycle without changing on-chain state. The runner stops advancing after the first simulated state-changing case. Never reuse AGILEFI001 or overwrite its evidence. A separate active demo deployment will have its own identities.
-
-## Limitations
-
-Owner equality is checked off-chain, not enforced as an Account on-chain invariant. The unique supplier output restriction remains. Operational audit records, a record-based Explorer and initial user-friendly preflight validation are implemented; live wallet and Preprod demo verification remain pending. The exact min-ADA boundary was evaluated but not submitted. Additional adversarial security tests TF-19–TF-23 are deferred. Historical ledger verification currently uses Koios Preprod.
-
-Expected negative cases are rejected before submission by script evaluation and are not invalid transactions included in the blockchain. Independent Review IV checked the sources and archived evidence; tests were not independently rerun and archived evidence was not independently fetched again from the live network. This is not a certified security audit or Mainnet approval.
-
-## Frontend demo
-
-Start from the repository root:
-
-```bash
-AGILEFI_INSTANCE_ID=AGILEFI002 just dev-frontend
-```
-
-Open http://127.0.0.1:5173 with Lace or Eternl on Preprod. The local backend retains the existing MeshJS builders, uses Koios and accepts only public wallet address/UTxOs and transaction witnesses. No mnemonic or provider secret enters the browser. See [frontend setup, operation guide and tests](frontend/README.md) and [environment example](frontend/.env.example). AGILEFI001 remains closed and read-only; the demo uses a distinct instance. New transactions require a deliberate build, review, and wallet signature. Recovery checks an uncertain transaction without broadcasting again.
-
-## Development and attribution
-
-See [pre-existing tooling](PREEXISTING_TOOLING.md). Final team information, public delivery review and pitch remain to be completed.
+General-purpose bootstrap, dependency management and Koios tooling were prepared before the event and are disclosed in [PREEXISTING_TOOLING.md](PREEXISTING_TOOLING.md). AgileFi-specific implementation was developed during the hackathon. Third-party libraries retain their applicable licenses.
