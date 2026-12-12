@@ -84,6 +84,18 @@ A future hosted service could provide multi-tenant dashboards, backups, exports,
 
 [Account specification](spec/agilefi_account.md) · [Settings specification](spec/agilefi_settings.md) · [Frontend guide](frontend/README.md)
 
+## Technical documentation
+
+| Document | Scope |
+| --- | --- |
+| [Project design](docs/Cardano_Hackathon_Project_Design.odt) | Architecture, financial policies and roadmap |
+| [Technical guide](docs/Cardano_Hackathon_Technical_Guide.odt) | Development and operational guidance |
+| [Test cases](docs/Cardano_Hackathon_Test_Cases.odt) | Test scenarios and validation results |
+| [Independent technical reviews](docs/AgileFi_Independent_Technical_Reviews.odt) | Technical review history and findings |
+| [Hackathon requirements](docs/Cardano_Hackathon_Requirements.odt) | Requirements and implementation mapping |
+| [Developer experience](docs/DEVELOPER_EXPERIENCE.md) | Development experience and tooling feedback |
+| [Koios configuration](docs/KOIOS_CONFIGURATION.md) | Provider configuration guidance |
+
 ## Quick start
 
 See [Compatibility](COMPATIBILITY.md) for the reference environment, locked dependencies and reproducible baseline.
