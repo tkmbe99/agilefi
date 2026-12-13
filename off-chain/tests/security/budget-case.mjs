@@ -4,7 +4,7 @@ import { assertUnusedLocalId, definitions, snapshot, assertBaseline, classifyRej
 import { createHarness, deployFresh } from "./deployment.mjs";
 import { startEvidence } from "./evidence-case.mjs";
 
-export async function runBudgetCase(testId, filename, args = process.argv.slice(2)) {
+export async function runBudgetCase(testId, filename, args = process.argv.slice(2), context = null) {
   const definition = definitions[testId];
   assert.ok(definition, "Missing case definition");
   if (args.includes("--help")) {
@@ -13,8 +13,8 @@ export async function runBudgetCase(testId, filename, args = process.argv.slice(
   }
   assert.ok(args.length === 0 || (args.length === 1 && args[0] === "--local-evaluator"),
     "Unknown arguments");
-  const mode = args.length ? "local-evaluator" : "yaci-devnet";
-  const e = startEvidence(mode, testId, definition);
+  const mode = context?.mode ?? (args.length ? "local-evaluator" : "yaci-devnet");
+  const e = startEvidence(mode, testId, definition, { instanceId: context?.instanceId });
   let stage = "isolation";
   let status = "INCONCLUSIVE";
   let negative = { stage: null, outcome: "NOT_RUN", signed: false, submitted: false, confirmed: false };
@@ -22,12 +22,13 @@ export async function runBudgetCase(testId, filename, args = process.argv.slice(
   let collateral = { negative: "not assessed", positive: "not assessed" };
   let failure = null;
   try {
-    assertUnusedLocalId();
+    (context?.assertUnused ?? assertUnusedLocalId)();
     stage = "environment";
-    const harness = await createHarness(mode);
+    const harness = context ? await context.createHarness(e) : await createHarness(mode);
     stage = "deployment";
     const deployment = await deployFresh(harness, join(e.dir, testId), definition,
-      (step, txId) => e.save("setup-" + step + "-attempt.json", { txId, submissionStatus: "attempting" }));
+      (step, txId) => e.save("setup-" + step + "-attempt.json", { txId, submissionStatus: "attempting" }),
+      context ? (step, planned) => {e.save("setup-"+step+"-planned.json",planned);harness.recordPlan?.(step,planned);} : undefined);
     e.save("setup.json", { settings: deployment.settingsCreation, account: deployment.accountCreation });
     stage = "setup-baseline";
     const opening = await snapshot(harness, deployment);
@@ -93,6 +94,7 @@ export async function runBudgetCase(testId, filename, args = process.argv.slice(
     e.save("positive-control/build.json", { ...positive, feeLovelace: control.fee,
       collateral: control.collateral ?? null });
 
+    if (mode === "preprod" && !negative.spendingFailure) throw new Error("No verified script rejection; control will not be submitted");
     stage = "positive-control-commit";
     const committed = await harness.commit(control, txId => e.save("positive-control/attempt.json",
       { txId, submissionStatus: "attempting" }));
@@ -120,11 +122,11 @@ export async function runBudgetCase(testId, filename, args = process.argv.slice(
         : err?.code === "ERR_ASSERTION" ? "State or isolation assertion failed"
         : ["negative", "negative-reconciliation"].includes(stage) ? "Negative result could not be verified"
         : "Test interrupted; inspect partial evidence" };
-    if (stage === "positive-control-commit" && mode === "yaci-devnet") { positive.outcome = "SUBMISSION_UNCERTAIN"; positive.submitted = null; }
+    if (stage === "positive-control-commit" && ["yaci-devnet","preprod"].includes(mode)) { positive.outcome = "SUBMISSION_UNCERTAIN"; positive.submitted = null; }
   }
   e.save("negative/assessment.json", negative);
   const result = e.finish({ testId, status, stage, negative, positive, collateral, failure,
-    nodeRejectionVerified: false, ledgerConfirmationVerified: mode === "yaci-devnet" && positive.confirmed === true });
+    nodeRejectionVerified: false, ledgerConfirmationVerified: ["yaci-devnet","preprod"].includes(mode) && positive.confirmed === true });
   console.log(JSON.stringify(result, null, 2));
   return result.status === "PASS" ? 0 : result.status === "FAIL" ? 1 : 2;
 }

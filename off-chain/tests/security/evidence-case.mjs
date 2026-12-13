@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { openEvidenceDirectory, json, filesIn, hash, finishEvidence } from "../preprod/evidence-files.mjs";
-import { instanceId, root } from "./common.mjs";
+import { instanceId as defaultInstanceId, root } from "./common.mjs";
 import { sourceInventory } from "./runner-utils.mjs";
 
 export function gitInfo() {
@@ -14,7 +14,7 @@ export function gitInfo() {
   } catch { return { sha: null, dirty: null, status: null, reason: "Git metadata unavailable in source archive" }; }
 }
 
-export function startEvidence(mode, testId, definition) {
+export function startEvidence(mode, testId, definition, { instanceId = defaultInstanceId } = {}) {
   const dir = openEvidenceDirectory(undefined, root, instanceId + "-security-" + mode);
   const startedAt = new Date().toISOString();
   const started = Date.now();

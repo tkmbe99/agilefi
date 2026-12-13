@@ -100,16 +100,18 @@ export async function createHarness(mode) {
   return { mode, provider, actors, network, commit, advance: fixture?.advance };
 }
 
-export async function deployFresh(harness, directory, definition, recordAttempt) {
+export async function deployFresh(harness, directory, definition, recordAttempt, recordPlan) {
   const { actors, provider, network, commit } = harness;
   const ownerInput = { provider, network, wallet: actors.owner.wallet };
   const financeInput = { provider, network, wallet: actors.finance.wallet };
   const policy = { budgetLovelace: BigInt(definition.budgetLovelace),
     suppliers: [actors.supplier.address], financeKeyHash: deserializeAddress(actors.finance.address).pubKeyHash };
   const launched = await AgileFiSettings.launch(ownerInput, policy, 0, BigInt(definition.settingsReserveLovelace ?? "2000000"));
+  recordPlan?.("settings",{ txId:launched.built.txHash, params:launched.settings.deployment, ref:launched.settings.ref });
   const settingsCreation = await commit(launched.built, id => recordAttempt("settings", id));
   const opened = await AgileFiAccount.open(ownerInput, launched.settings.deployment,
     { lovelace: BigInt(definition.openingTreasuryLovelace ?? definition.initialTreasuryLovelace) });
+  recordPlan?.("account",{ txId:opened.built.txHash, params:opened.account.deployment, ref:opened.account.ref });
   const accountCreation = await commit(opened.built, id => recordAttempt("account", id));
   saveAgileFiDeployment(join(directory, "deployment.json"), ownerInput, opened.account.deployment,
     { settings: settingsCreation.txId, account: accountCreation.txId });

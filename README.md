@@ -224,9 +224,9 @@ AgileFi original contributions are proprietary, with permission for non-commerci
 
 ## Security validation milestone — 13 December 2026 (v0.2.2 candidate)
 
-AGILEFI003: nine distinct security cases (SEC-01–SEC-09), 9/9 PASS in Local Evaluator and 9/9 PASS in Yaci Devnet (18 executions; zero FAIL or INCONCLUSIVE). Negative attempts stopped at compiled validator evaluation; positive controls were simulated locally and confirmed in Yaci. Captured financial state and collateral were reconciled. SEC Preprod execution and direct node rejection remain unverified. No production audit or Mainnet readiness claim.
+AGILEFI003: nine distinct security cases (SEC-01–SEC-09), 9/9 PASS in Local Evaluator and 9/9 PASS in Yaci Devnet (18 executions; zero FAIL or INCONCLUSIVE). Negative attempts stopped at compiled validator evaluation; positive controls were simulated locally and confirmed in Yaci. Captured financial state and collateral were reconciled. SEC-02–SEC-09 Preprod execution and direct node rejection remain unverified. No production audit or Mainnet readiness claim.
 
-Previous regression: 133/133; offline evidence verifier: 6/6; security suite: nine distinct cases, 18 successful executions. These are separate suites, not a new combined regression run.
+Previous regression: 133/133; offline evidence verifier: 6/6; security suite: nine distinct cases, 19 successful executions across three environments. These are separate suites, not a new combined regression run.
 
 Reported independent evidence review: 233/233 Local Evaluator and 266/266 Yaci SHA-256 entries (499 total); 18 security source files matched the reviewed snapshot. The shared preprod/evidence-files.mjs hash matched between batches but its content was not independently checked against the source snapshot.
 
@@ -240,3 +240,10 @@ cd ~/agilefi/off-chain && node tests/security/run-all.mjs
 ```
 
 The second command manages Yaci; stop an existing instance first. Evidence archives: [agilefi-tests/preprod/AGILEFI001.zip](agilefi-tests/preprod/AGILEFI001.zip), [agilefi-tests/frontend/preprod/AGILEFI002.zip](agilefi-tests/frontend/preprod/AGILEFI002.zip), [agilefi-tests/security/local-evaluator/AGILEFI003.zip](agilefi-tests/security/local-evaluator/AGILEFI003.zip), [agilefi-tests/security/devnet/AGILEFI003.zip](agilefi-tests/security/devnet/AGILEFI003.zip)
+
+
+### SEC-01 — Preprod validation
+
+AGILEFI004 — SEC-01 Preprod (13 December 2026): PASS. Settings reserve 2 tADA; initial treasury 100 tADA; Finance budget 30 tADA. The 31 tADA attempt failed compiled script evaluation without signing or submission; the 30 tADA positive control confirmed. Three valid transactions confirmed; final treasury 70 tADA, spent 30 tADA, remaining budget zero. Fees 1.304219 tADA; zero unexplained lovelace; collateral preserved. Account remains active. Evidence: agilefi-tests/security/preprod/AGILEFI004.zip. 40/40 SHA-256 entries verified; 21/21 source hashes matched as reported by the implementation review. Gitleaks reported six public ownerKeyHash false positives. Total: 19 security executions across three environments, 539 security checksum entries, 19 confirmed Preprod transactions across three instances. SEC-02–SEC-09 Preprod and direct node rejection remain unverified. Final shared-source Yaci regression is pending release approval.
+
+[AGILEFI004 evidence archive](agilefi-tests/security/preprod/AGILEFI004.zip)
