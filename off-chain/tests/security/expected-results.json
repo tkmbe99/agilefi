@@ -1,0 +1,99 @@
+{
+  "SEC-01": {
+    "invariant": "Finance cannot exceed the authorized cumulative budget",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "rejectedAmountLovelace": "31000000",
+    "controlAmountLovelace": "30000000",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED"
+  },
+  "SEC-02": {
+    "invariant": "Finance cannot exceed the remaining cumulative budget after prior payments",
+    "budgetLovelace": "30000000",
+    "openingTreasuryLovelace": "100000000",
+    "setupPaymentsLovelace": [
+      "10000000",
+      "15000000"
+    ],
+    "initialTreasuryLovelace": "75000000",
+    "initialFinanceSpentLovelace": "25000000",
+    "rejectedAmountLovelace": "6000000",
+    "controlAmountLovelace": "5000000",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED"
+  },
+  "SEC-03": {
+    "invariant": "Unauthorized wallet cannot execute Finance payments",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED",
+    "amountLovelace": "5000000"
+  },
+  "SEC-04": {
+    "invariant": "Finance cannot modify owner-controlled Settings",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED",
+    "settingsReserveLovelace": "3000000"
+  },
+  "SEC-05": {
+    "invariant": "Revoked Finance cannot execute payments",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED",
+    "amountLovelace": "5000000",
+    "settingsReserveLovelace": "3000000"
+  },
+  "SEC-06": {
+    "invariant": "Unauthorized wallet cannot close the Account",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED"
+  },
+  "SEC-07": {
+    "invariant": "Payments must respect the supplier allowlist",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED",
+    "amountLovelace": "5000000"
+  },
+  "SEC-08": {
+    "invariant": "Accumulated spending cannot be reduced",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED",
+    "setupAmountLovelace": "10000000",
+    "depositLovelace": "5000000"
+  },
+  "SEC-09": {
+    "invariant": "Account closure must preserve the authorized recovery address",
+    "budgetLovelace": "30000000",
+    "initialTreasuryLovelace": "100000000",
+    "initialFinanceSpentLovelace": "0",
+    "negativeExpected": "REJECTED",
+    "negativeRequiredStage": "script evaluation",
+    "positiveExpected": "ACCEPTED"
+  }
+}

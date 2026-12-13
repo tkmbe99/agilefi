@@ -69,3 +69,13 @@ require actual wallet/connector re-verification in the browser. A connector
 returning stale network/UTxO data even after re-enabling cannot be independently
 trusted solely from CIP-30; the ledger evidence check does not identify the
 wallet application's selected UI network if the connector misreports it.
+
+## Security validation milestone — 13 December 2026 (v0.2.2 candidate)
+
+AGILEFI003: nine distinct security cases (SEC-01–SEC-09), 9/9 PASS in Local Evaluator and 9/9 PASS in Yaci Devnet (18 executions; zero FAIL or INCONCLUSIVE). Negative attempts stopped at compiled validator evaluation; positive controls were simulated locally and confirmed in Yaci. Captured financial state and collateral were reconciled. SEC Preprod execution and direct node rejection remain unverified. No production audit or Mainnet readiness claim.
+
+Previous regression: 133/133; offline evidence verifier: 6/6; security suite: nine distinct cases, 18 successful executions. These are separate suites, not a new combined regression run.
+
+Reported independent evidence review: 233/233 Local Evaluator and 266/266 Yaci SHA-256 entries (499 total); 18 security source files matched the reviewed snapshot. The shared preprod/evidence-files.mjs hash matched between batches but its content was not independently checked against the source snapshot.
+
+AGILEFI001 remains closed; AGILEFI002 remains active and must not be used for security tests. Its consolidated package contains original records and screenshots plus a retrospective report, not a new ledger observation. Evidence paths: agilefi-tests/preprod/AGILEFI001.zip; agilefi-tests/frontend/preprod/AGILEFI002.zip; agilefi-tests/security/local-evaluator/AGILEFI003.zip; agilefi-tests/security/devnet/AGILEFI003.zip.

@@ -35,3 +35,21 @@ Reference release: v0.2.0 (519a02e); documentation and offline evidence verifica
 Final regression: 133/133 distinct tests (62 Aiken, 66 MeshJS including Yaci, 5 frontend). Six additional offline evidence-verifier tests passed separately. AGILEFI001: 15/15 lifecycle cases, 10 confirmed transactions, five local evaluation rejections, closed. AGILEFI002: six confirmed transactions, active demonstration; preserve unchanged. No new node-level adversarial submissions. Preprod only; no certified audit or Mainnet readiness claim.
 
 Wallet network and identity drift required fresh CIP-30 checks and Preprod UTxO corroboration. Finite ledger validity and explicit unknown-submission handling prevent unsafe retries. Clean-clone testing confirmed the documented workflow. See COMPATIBILITY.md and SECURITY.md.
+
+## Security validation milestone — 13 December 2026 (v0.2.2 candidate)
+
+AGILEFI003: nine distinct security cases (SEC-01–SEC-09), 9/9 PASS in Local Evaluator and 9/9 PASS in Yaci Devnet (18 executions; zero FAIL or INCONCLUSIVE). Negative attempts stopped at compiled validator evaluation; positive controls were simulated locally and confirmed in Yaci. Captured financial state and collateral were reconciled. SEC Preprod execution and direct node rejection remain unverified. No production audit or Mainnet readiness claim.
+
+Previous regression: 133/133; offline evidence verifier: 6/6; security suite: nine distinct cases, 18 successful executions. These are separate suites, not a new combined regression run.
+
+Reported independent evidence review: 233/233 Local Evaluator and 266/266 Yaci SHA-256 entries (499 total); 18 security source files matched the reviewed snapshot. The shared preprod/evidence-files.mjs hash matched between batches but its content was not independently checked against the source snapshot.
+
+AGILEFI001 remains closed; AGILEFI002 remains active and must not be used for security tests. Its consolidated package contains original records and screenshots plus a retrospective report, not a new ledger observation. Evidence paths: agilefi-tests/preprod/AGILEFI001.zip; agilefi-tests/frontend/preprod/AGILEFI002.zip; agilefi-tests/security/local-evaluator/AGILEFI003.zip; agilefi-tests/security/devnet/AGILEFI003.zip.
+
+## SEC-R09 — Devnet environment restoration (open)
+
+After the managed Yaci security run, INDEXER_URL, INDEXER_PORT and YACI_ADMIN_URL remained configured in the root .env although the devnet had stopped. The subsequent regression reported 64/66 off-chain passes; both Yaci integration cases failed during addressTopup with MeshJS ReferenceError: XMLHttpRequest is not defined. The underlying HTTP error was masked. The suspected cause is residual endpoint configuration; source-level confirmation and the regression rerun are pending.
+
+Before a managed run, preserve any custom .env configuration. After the devnet stops, restore the original configuration. If the original file matches Git HEAD and contains no personal changes, run `cd ~/agilefi && git restore -- .env`. Otherwise restore the saved original file. Verify the endpoints before running the regression.
+
+Deferred until after v0.2.2, conditional on a successful full regression. Recommended fix: preserve and restore the original environment during managed teardown, including errors and controlled interruptions. This test-infrastructure finding does not by itself invalidate the completed SEC-01–SEC-09 results. No production code or archived evidence was changed.
